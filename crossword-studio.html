@@ -1,0 +1,2469 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Crossword Studio & Scan Importer</title>
+  <style>
+    :root {
+      --primary: #2563eb;
+      --primary-hover: #1d4ed8;
+      --across-color: #0284c7;
+      --down-color: #7c3aed;
+      --grid-color: #059669;
+      --border: #cbd5e1;
+      --text: #0f172a;
+    }
+
+    * {
+      box-sizing: border-box;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+
+    body {
+      margin: 0;
+      padding: 20px;
+      background-color: #f1f5f9;
+      background-size: cover;
+      background-position: center;
+      background-attachment: fixed;
+      color: var(--text);
+      min-height: 100vh;
+    }
+
+    .app-container {
+      max-width: 1280px;
+      margin: 0 auto;
+      background: rgba(255, 255, 255, 0.94);
+      backdrop-filter: blur(8px);
+      padding: 24px;
+      border-radius: 12px;
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.12);
+    }
+
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 16px;
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 16px;
+      margin-bottom: 16px;
+    }
+
+    h1 {
+      margin: 0;
+      font-size: 1.45rem;
+    }
+
+    .toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+    }
+
+    button, .file-btn {
+      background: var(--primary);
+      color: white;
+      border: none;
+      padding: 8px 14px;
+      border-radius: 6px;
+      cursor: pointer;
+      font-size: 0.9rem;
+      font-weight: 500;
+      transition: opacity 0.15s, background 0.15s;
+      display: inline-block;
+    }
+
+    button:hover, .file-btn:hover {
+      background: var(--primary-hover);
+    }
+
+    button:disabled {
+      opacity: 0.55;
+      cursor: not-allowed;
+    }
+
+    button.secondary, .file-btn.secondary {
+      background: #475569;
+    }
+
+    button.secondary:hover, .file-btn.secondary:hover {
+      background: #334155;
+    }
+
+    button.import-highlight {
+      background: #059669;
+      font-weight: 600;
+    }
+
+    button.import-highlight:hover {
+      background: #047857;
+    }
+
+    input[type="text"], input[type="number"] {
+      padding: 7px 10px;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      font-size: 0.9rem;
+    }
+
+    .bg-controls {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+      background: #f8fafc;
+      padding: 10px 14px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      margin-bottom: 20px;
+      font-size: 0.9rem;
+    }
+
+    .workspace {
+      display: grid;
+      grid-template-columns: auto 1fr;
+      gap: 24px;
+      align-items: start;
+    }
+
+    @media (max-width: 900px) {
+      .workspace { grid-template-columns: 1fr; }
+    }
+
+    /* With a reference image, the grid and image share a row and the clues move below */
+    .workspace.with-ref { grid-template-columns: 1fr; }
+
+    .grid-wrapper {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .crossword-grid {
+      display: grid;
+      border: 2px solid #0f172a;
+      background-color: #0f172a;
+      gap: 1px;
+      user-select: none;
+    }
+
+    .cell {
+      width: 36px;
+      height: 36px;
+      background: #ffffff;
+      position: relative;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .cell.black { background: #0f172a; }
+    #busy { position: fixed; inset: 0; z-index: 2000; display: flex; flex-direction: column; gap: 14px; align-items: center; justify-content: center; background: rgba(15, 23, 42, 0.6); color: #fff; font-weight: 600; }
+    #busy[hidden] { display: none; }
+    .spinner { width: 48px; height: 48px; border: 5px solid rgba(255, 255, 255, 0.3); border-top-color: #fff; border-radius: 50%; animation: spin 0.8s linear infinite; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    .cell, .cell input { -webkit-touch-callout: none; }
+    .cell.word { background: #dcfce7; }
+    .cell.check, .clue-check { background: #fde047 !important; }
+    .cell.check input { background: transparent; }
+    .cell.edited, .clue-edited { background: #bfdbfe !important; }
+    .cell.edited input { background: transparent; }
+    .cell.circle::after { content: ""; position: absolute; inset: 1px; border: 1.5px solid #475569; border-radius: 50%; pointer-events: none; }
+
+    .cell-number {
+      position: absolute;
+      top: 2px;
+      left: 3px;
+      font-size: 10px;
+      font-weight: 700;
+      color: #475569;
+      pointer-events: none;
+    }
+
+    .cell input {
+      width: 100%;
+      height: 100%;
+      border: none;
+      background: transparent;
+      text-align: center;
+      font-size: 1.05rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      color: #0f172a;
+      padding: 0;
+      outline: none;
+    }
+
+    .cell input:focus { background: #dbeafe; }
+
+    .grid-hint {
+      font-size: 0.82rem;
+      color: #64748b;
+    }
+
+    .clues-panel {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 18px;
+    }
+
+    @media (max-width: 650px) {
+      .clues-panel { grid-template-columns: 1fr; }
+    }
+
+    .clue-ref { display: none; margin: 0; position: sticky; top: 0; align-self: start; }
+    .clue-ref img { display: block; width: 100%; max-height: 500px; object-fit: contain; object-position: top; margin-bottom: 8px; border: 1px solid var(--border); }
+    /* With scan previews, each list sits beside the picture it was read from */
+    .clues-panel.with-previews { grid-template-columns: 1fr; }
+    .with-previews .clue-column { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: 14px; align-items: start; }
+    .with-previews .clue-column h2 { grid-column: 1 / -1; }
+    .with-previews .clue-ref { display: block; }
+    @media (max-width: 650px) { .with-previews .clue-column { grid-template-columns: 1fr; } }
+
+    .clue-column {
+      background: #f8fafc;
+      padding: 14px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      max-height: 580px;
+      overflow-y: auto;
+    }
+
+    .clue-column h2 {
+      margin: 0 0 12px 0;
+      font-size: 1.05rem;
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 8px;
+    }
+
+    .clue-item {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 8px;
+    }
+
+    .clue-item label {
+      font-weight: 700;
+      min-width: 28px;
+      font-size: 0.88rem;
+    }
+
+    .clue-item input {
+      flex: 1;
+      width: 100%;
+    }
+
+    .modal-backdrop {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(15, 23, 42, 0.65);
+      z-index: 1000;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+    }
+
+    .modal-backdrop.open { display: flex; }
+
+    .modal {
+      background: #ffffff;
+      width: 100%;
+      max-width: 1120px;
+      max-height: 92vh;
+      border-radius: 12px;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      box-shadow: 0 20px 40px rgba(0, 0, 0, 0.25);
+    }
+
+    .modal-header {
+      padding: 16px 20px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .modal-header h2 {
+      margin: 0;
+      font-size: 1.2rem;
+    }
+
+    .modal-body {
+      padding: 20px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    .import-top-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      align-items: center;
+      background: #f8fafc;
+      padding: 12px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+    }
+
+    .region-editor-layout {
+      display: grid;
+      grid-template-columns: 1.4fr 1fr;
+      gap: 20px;
+      align-items: start;
+    }
+
+    @media (max-width: 850px) {
+      .region-editor-layout { grid-template-columns: 1fr; }
+    }
+
+    .canvas-container {
+      border: 2px dashed #94a3b8;
+      border-radius: 8px;
+      background: #e2e8f0;
+      min-height: 360px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: auto;
+      position: relative;
+    }
+
+    canvas#regionCanvas {
+      max-width: 100%;
+      cursor: crosshair;
+      touch-action: none;
+      display: block;
+    }
+
+    .tool-selector {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 10px;
+    }
+
+    .tool-btn {
+      background: #e2e8f0;
+      color: #1e293b;
+      border: 2px solid transparent;
+    }
+
+    .tool-btn.active-grid {
+      background: #d1fae5;
+      border-color: var(--grid-color);
+      color: #065f46;
+    }
+
+    .tool-btn.active-across {
+      background: #e0f2fe;
+      border-color: var(--across-color);
+      color: #075985;
+    }
+
+    .tool-group { display: inline-flex; background: #e2e8f0; border: 2px solid transparent; border-radius: 8px; margin-right: 6px; overflow: hidden; }
+    .tool-group .tool-btn[class] { background: transparent; border: 0; color: #1e293b; }
+    .tool-group .tool-btn + .tool-btn[class] { padding-left: 6px; padding-right: 8px; opacity: 0.65; }
+    .tool-group .tool-btn + .tool-btn:hover { opacity: 1; background: rgba(220, 38, 38, 0.15); }
+    .tool-group:has(.active-grid) { background: #d1fae5; border-color: var(--grid-color); }
+    .tool-group:has(.active-across) { background: #e0f2fe; border-color: var(--across-color); }
+    .tool-group:has(.active-down) { background: #ede9fe; border-color: var(--down-color); }
+
+    .tool-btn.active-down {
+      background: #ede9fe;
+      border-color: var(--down-color);
+      color: #5b21b6;
+    }
+
+    .region-list {
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px;
+      max-height: 170px;
+      overflow-y: auto;
+      background: #f8fafc;
+      margin-bottom: 12px;
+    }
+
+    .region-tag {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 6px 10px;
+      background: white;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      margin-bottom: 6px;
+      font-size: 0.85rem;
+    }
+
+    .badge {
+      padding: 2px 8px;
+      border-radius: 999px;
+      color: white;
+      font-weight: 600;
+      font-size: 0.75rem;
+      text-transform: uppercase;
+    }
+
+    .badge.grid { background: var(--grid-color); }
+    .badge.across { background: var(--across-color); }
+    .badge.down { background: var(--down-color); }
+    .badge.answers { background: #b45309; }
+    .tool-btn.active-answers { background: #fef3c7; border-color: #b45309; color: #92400e; }
+
+    .status-box {
+      padding: 10px 12px;
+      border-radius: 6px;
+      background: #eff6ff;
+      border: 1px solid #bfdbfe;
+      color: #1e40af;
+      font-size: 0.88rem;
+    }
+
+    .modal-footer {
+      padding: 14px 20px;
+      border-top: 1px solid var(--border);
+      display: flex;
+      justify-content: flex-end;
+      gap: 10px;
+      background: #f8fafc;
+    }
+  </style>
+</head>
+<body>
+
+<div class="app-container">
+  <header>
+    <h1>Crossword Studio</h1>
+    <div class="toolbar">
+      <input type="text" id="puzzleTitle" placeholder="Puzzle Title" value="My Crossword">
+      <input type="text" id="puzzleAuthor" placeholder="Author">
+      <label>Width: <input type="number" id="gridW" min="3" max="40" value="10" style="width: 60px;"></label>
+      <label>Height: <input type="number" id="gridH" min="3" max="40" value="10" style="width: 60px;"></label>
+      <button class="secondary" onclick="resizeGrid()">New Grid</button>
+      <button class="import-highlight" onclick="openImportModal()">Import Puzzle</button>
+      <button onclick="document.getElementById('saveDialog').showModal()">Save puzzle</button>
+    </div>
+  </header>
+
+  <div class="workspace">
+    <div class="grid-wrapper">
+      <div style="display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-start;">
+      <div id="grid" class="crossword-grid"></div>
+        <figure id="answerRef" style="display: none; margin: 0; width: min(540px, 100%);">
+          <img alt="Solved grid from your scan" style="width: 100%; border: 1px solid var(--border);">
+          <figcaption style="font-size: 0.85rem;">Answer grid from your scan (for reference)</figcaption>
+        </figure>
+      </div>
+      <span class="grid-hint" style="max-width:380px">Right-click or # to toggle a black square.<br>Shift-click, . or long-press to toggle a circle.<br>Hold shift while typing to make a rebus square.</span>
+      <div class="bg-controls">
+        <strong>Custom Background (optional)</strong>
+        <button class="secondary" onclick="document.getElementById('bgDialog').showModal()">Import background</button>
+        <input type="file" id="bgFile" accept="image/*" style="display: none;" onchange="uploadBgImage(event)">
+        <button class="secondary" onclick="clearBgImage()">Clear background</button>
+      </div>
+    </div>
+
+    <div class="clues-panel">
+      <div class="clue-column">
+        <h2>Across</h2>
+        <div id="acrossClues"></div>
+        <figure class="clue-ref" id="acrossRef"></figure>
+      </div>
+      <div class="clue-column">
+        <h2>Down</h2>
+        <div id="downClues"></div>
+        <figure class="clue-ref" id="downRef"></figure>
+      </div>
+    </div>
+  </div>
+</div>
+
+<dialog id="saveDialog" style="border: 1px solid var(--border); border-radius: 10px; padding: 20px;">
+  <p style="margin-top: 0;">Save this puzzle as:</p>
+  <form method="dialog" style="display: flex; gap: 10px;" onsubmit="if (event.submitter.value) exportPuzzle(event.submitter.value)">
+    <button value="ipuz">.ipuz</button>
+    <button value="puz">.puz</button>
+    <button value="" class="secondary">Cancel</button>
+  </form>
+</dialog>
+
+<dialog id="bgDialog" style="border: 1px solid var(--border); border-radius: 10px; padding: 20px;">
+  <p style="margin-top: 0;">Import a background from:</p>
+  <form method="dialog" style="display: flex; gap: 10px;">
+    <button type="button" onclick="this.closest('dialog').close(); document.getElementById('bgFile').click()">Image file</button>
+    <button type="button" onclick="this.closest('dialog').close(); applyBgUrl()">Image URL</button>
+    <button value="" class="secondary">Cancel</button>
+  </form>
+</dialog>
+
+<!-- Import Modal -->
+<div id="importModal" class="modal-backdrop">
+  <div class="modal">
+    <div class="modal-header">
+      <h2>Import Puzzle (.puz, .ipuz, .json or Page Scan)</h2>
+      <button class="secondary" onclick="closeImportModal()">Close</button>
+    </div>
+
+    <div class="modal-body">
+      <div class="import-top-bar">
+        <label class="file-btn">
+          Choose File (.puz, .ipuz, .json, JPEG, PNG or HEIC)
+          <input type="file" id="importFileInput" accept=".json,.ipuz,.puz,image/*,.heic,.heif" style="display: none;" onchange="handleImportFile(event)">
+        </label>
+        <span id="fileNameLabel" style="font-size: 0.9rem; color: #475569;">No file selected</span>
+      </div>
+
+      <div id="scanWorkspace" style="display: none;">
+        <div class="region-editor-layout">
+          <div>
+            <div class="tool-selector">
+              <button id="btnToolGrid" class="tool-btn active-grid" onclick="setDrawTool('grid')">+ Draw Grid Box</button>
+              <span class="tool-group"><button id="btnToolAcross" class="tool-btn" onclick="setDrawTool('across')">+ Draw Across Clues Box</button><button class="tool-btn" title="Delete the last Across box" aria-label="Delete the last Across box" onclick="removeBox('across')">✕</button></span>
+              <span class="tool-group"><button id="btnToolDown" class="tool-btn" onclick="setDrawTool('down')">+ Draw Down Clues Box</button><button class="tool-btn" title="Delete the last Down box" aria-label="Delete the last Down box" onclick="removeBox('down')">✕</button></span>
+              <button id="btnToolAnswers" class="tool-btn" onclick="setDrawTool('answers')">+ Draw Solved Grid Box</button>
+              <button class="secondary" onclick="clearRegions()">Clear Boxes</button>
+            </div>
+            <div class="tool-selector">
+              <label class="file-btn secondary">Add another page<input type="file" accept="image/*,.heic,.heif" style="display:none" onchange="addPage(event)"></label>
+              <span id="pageTabs"></span>
+            </div>
+            <div class="canvas-container">
+              <canvas id="regionCanvas"></canvas>
+            </div>
+          </div>
+
+          <div>
+            <p style="margin-top: 0; font-size: 0.9rem; color: #334155;">
+              Boxes are guessed for you. Drag a box to move it, drag its edges or corners to resize it, or drag on empty space to draw a new one. For a solved grid, choose <strong>Draw Solved Grid Box</strong> (add its page first if it is elsewhere). Draw <strong>1 Grid Box</strong> around the puzzle squares, and <strong>1 or more boxes</strong> around Across and Down clue columns.
+            </p>
+
+            <strong>Defined Regions:</strong>
+            <div id="regionList" class="region-list">
+              <div style="color: #64748b; font-size: 0.85rem;">No boxes drawn yet.</div>
+            </div>
+
+            <div style="display: flex; flex-wrap: wrap; gap: 12px; margin-bottom: 12px; align-items: center;">
+              <label style="font-size: 0.88rem;">Columns: <input type="number" id="scanW" oninput="sizeTyped = true" min="3" max="40" value="15" style="width: 62px;"></label>
+              <label style="font-size: 0.88rem;">Rows: <input type="number" id="scanH" oninput="sizeTyped = true" min="3" max="40" value="15" style="width: 62px;"></label>
+              <label style="font-size: 0.88rem;">
+                Dark Threshold:
+                <input type="number" id="darkThreshold" min="20" max="230" value="110" style="width: 68px;">
+              </label>
+            </div>
+
+            <button id="runScanBtn" class="import-highlight" style="width: 100%; margin-bottom: 12px;" onclick="processScan()">
+              Analyze Defined Regions
+            </button>
+
+            <label style="font-size: 0.88rem;"><input type="checkbox" id="autoDeskew" checked> Auto-deskew boxes</label>
+            <div id="scanStatus" class="status-box">
+              Upload a scan, draw your Grid, Across, and Down regions, then click <strong>Analyze Defined Regions</strong>.
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="modal-footer">
+      <button class="secondary" onclick="closeImportModal()">Cancel</button>
+      <button id="applyImportBtn" disabled onclick="applyImportedData()">Apply to Grid</button>
+    </div>
+  </div>
+</div>
+
+<div id="busy" role="status" hidden><div class="spinner"></div>Working on it, please wait…</div>
+
+<script>
+  let W = 10, H = 10;
+  let gridData = [];
+  let cluesData = { across: {}, down: {} };
+  let currentBgImage = "";
+
+  let stagedPuzzle = null;
+  let checkClues = { across: new Set(), down: new Set() };
+  let editedClues = { across: new Set(), down: new Set() };
+  let loadedImage = null;
+  let activeTool = "grid";
+  let regions = [];
+  let sizeTyped = false, activeRun = null;
+  let isDrawing = false;
+  let startX = 0, startY = 0, currentBox = null;
+  let tesseractLoadPromise = null;
+
+  function loadTesseractLibrary() {
+    if (typeof window.Tesseract !== "undefined") {
+      return Promise.resolve(window.Tesseract);
+    }
+    if (tesseractLoadPromise) {
+      return tesseractLoadPromise;
+    }
+    tesseractLoadPromise = new Promise((resolve, reject) => {
+      const script = document.createElement("script");
+      script.src = "https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js";
+      script.onload = () => {
+        if (typeof window.Tesseract !== "undefined") {
+          resolve(window.Tesseract);
+        } else {
+          reject(new Error("Tesseract loaded but global object was unavailable."));
+        }
+      };
+      script.onerror = () => {
+        tesseractLoadPromise = null;
+        reject(new Error("Could not load Tesseract.js from CDN. Check your internet connection or firewall."));
+      };
+      document.head.appendChild(script);
+    });
+    return tesseractLoadPromise;
+  }
+
+  const blankGrid = (w, h) => Array.from({ length: h }, () =>
+    Array.from({ length: w }, () => ({ letter: "", isBlack: false, number: null })));
+  const readDim = (id) => {
+    const n = parseInt(document.getElementById(id).value, 10);
+    return n >= 3 && n <= 40 ? n : 0;
+  };
+
+  // Drop the last puzzle's scanned pages and boxes, so they cannot be read into the next one
+  function resetScan() {
+    pages = []; regions = []; drag = currentBox = stagedPuzzle = null;
+    showPage(null);
+    canvas.width = canvas.height = 0;
+    renderRegionList();
+    document.getElementById("scanStatus").textContent = "";
+    document.getElementById("fileNameLabel").textContent = "No file selected";
+    document.getElementById("scanWorkspace").style.display = "none";
+    document.getElementById("applyImportBtn").disabled = true;
+  }
+
+  function initGrid(w, h = w) {
+    W = w; H = h; cur = null;
+    gridData = blankGrid(w, h);
+    cluesData = { across: {}, down: {} };
+    editedClues = { across: new Set(), down: new Set() };
+    checkClues = { across: new Set(), down: new Set() };
+    showReference(null);
+    showPreviews(null);
+    renderAll();
+  }
+
+  function resizeGrid() {
+    const w = readDim("gridW"), h = readDim("gridH");
+    if (!w || !h) return alert("Width and height must each be from 3 to 40.");
+    if (!confirm("Creating a new grid will clear current letters and clues. Continue?")) return;
+    resetScan();
+    document.getElementById("puzzleTitle").value = document.getElementById("puzzleTitle").defaultValue;
+    document.getElementById("puzzleAuthor").value = "";
+    initGrid(w, h);
+  }
+
+  function setBackgroundImage(url) {
+    currentBgImage = url;
+    document.body.style.backgroundImage = url ? `url('${url}')` : "none";
+  }
+
+  function applyBgUrl() {
+    const url = prompt("Paste the image URL:");
+    if (url && url.trim()) setBackgroundImage(url.trim());
+  }
+
+  function uploadBgImage(event) {
+    const file = event.target.files[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = (e) => {
+      setBackgroundImage(e.target.result);
+      event.target.value = "";
+    };
+    reader.readAsDataURL(file);
+  }
+
+  function clearBgImage() {
+    setBackgroundImage("");
+  }
+
+  function calculateNumbers() {
+    let counter = 1;
+    const activeAcross = new Set();
+    const activeDown = new Set();
+
+    for (let r = 0; r < H; r++) {
+      for (let c = 0; c < W; c++) {
+        const cell = gridData[r][c];
+        cell.number = null;
+        if (cell.isBlack) continue;
+
+        const startsAcross = (c === 0 || gridData[r][c - 1].isBlack) && (c + 1 < W && !gridData[r][c + 1].isBlack);
+        const startsDown = (r === 0 || gridData[r - 1][c].isBlack) && (r + 1 < H && !gridData[r + 1][c].isBlack);
+
+        if (startsAcross || startsDown) {
+          cell.number = counter;
+          if (startsAcross) activeAcross.add(counter);
+          if (startsDown) activeDown.add(counter);
+          counter++;
+        }
+      }
+    }
+    return { activeAcross, activeDown };
+  }
+
+  function renderAll() {
+    const { activeAcross, activeDown } = calculateNumbers();
+    renderGrid();
+    renderClues(activeAcross, activeDown);
+  }
+
+  let dir = "across", cur = null;
+  const inputAt = (r, c) => document.querySelector(`input[data-row="${r}"][data-col="${c}"]`);
+  const open_ = (r, c) => r >= 0 && c >= 0 && r < H && c < W && !gridData[r][c].isBlack;
+
+  function highlight() {
+    document.querySelectorAll(".cell.word").forEach((el) => el.classList.remove("word"));
+    if (!cur) return;
+    const [dr, dc] = dir === "across" ? [0, 1] : [1, 0];
+    let [r, c] = cur;
+    while (open_(r - dr, c - dc)) { r -= dr; c -= dc; }
+    for (; open_(r, c); r += dr, c += dc) inputAt(r, c).parentElement.classList.add("word");
+  }
+  function focusCell(r, c) {
+    if (!open_(r, c)) return false;
+    inputAt(r, c).focus();
+    return true;
+  }
+  function step(r, c, by) {
+    focusCell(r + (dir === "down" ? by : 0), c + (dir === "across" ? by : 0));
+  }
+  function flip() { dir = dir === "across" ? "down" : "across"; highlight(); }
+  function toggleCircle(r, c) {
+    const cell = gridData[r][c];
+    if (cell.isBlack) return;
+    cell.circle = !cell.circle;
+    inputAt(r, c).parentElement.classList.toggle("circle", cell.circle);
+  }
+
+  function fit(input) {
+    const n = input.value.length;
+    input.style.fontSize = n > 1 ? Math.max(7, Math.floor(34 / n)) + "px" : "";
+    input.style.padding = n > 1 ? "0" : "";
+  }
+
+  function renderGrid() {
+    const gridEl = document.getElementById("grid");
+    gridEl.innerHTML = "";
+    gridEl.style.gridTemplateColumns = `repeat(${W}, 36px)`;
+    for (let r = 0; r < H; r++) {
+      for (let c = 0; c < W; c++) {
+        const data = gridData[r][c];
+        const el = document.createElement("div");
+        el.className = "cell" + (data.isBlack ? " black" : "") + (data.circle ? " circle" : "") + (data.isBlack ? "" : data.edited ? " edited" : data.check ? " check" : "");
+        // Long press on a touch screen toggles a circle. It must not also act as a right-click
+        let press = null, touch = false;
+        const release = () => clearTimeout(press);
+        el.addEventListener("pointerdown", (e) => {
+          touch = e.pointerType === "touch";
+          release();
+          if (touch) press = setTimeout(() => toggleCircle(r, c), 500);
+        });
+        ["pointerup", "pointercancel", "pointerleave"].forEach((type) => el.addEventListener(type, release));
+        el.addEventListener("contextmenu", (e) => { e.preventDefault(); if (!touch) toggleBlackCell(r, c); });
+        if (!data.isBlack) {
+          if (data.number) el.insertAdjacentHTML("beforeend", `<span class="cell-number">${data.number}</span>`);
+          const input = document.createElement("input");
+          input.value = data.letter || "";
+          input.dataset.row = r;
+          input.dataset.col = c;
+          fit(input);
+          let holding = false;
+          const set = (val) => {
+            data.letter = input.value = val;
+            data.edited = true;
+            el.classList.remove("check");
+            el.classList.add("edited");
+            fit(input);
+          };
+          input.addEventListener("mousedown", (e) => {
+            if (e.button !== 0) return;
+            if (e.shiftKey) { e.preventDefault(); toggleCircle(r, c); }
+            else if (document.activeElement === input) flip();
+          });
+          input.addEventListener("focus", () => { cur = [r, c]; input.select(); highlight(); });
+          input.addEventListener("input", () => {
+            const val = input.value.replace(/[^a-zA-Z]/g, "").slice(-1).toUpperCase();
+            set(val);
+            if (val) step(r, c, 1);
+          });
+          // Holding Shift adds letters to this square; releasing it moves on
+          input.addEventListener("keydown", (e) => {
+            if (e.shiftKey && /^[a-z]$/i.test(e.key) && !e.ctrlKey && !e.metaKey) {
+              e.preventDefault();
+              set(((holding ? data.letter : "") + e.key.toUpperCase()).slice(0, 8));
+              holding = true;
+            } else handleNavigation(e, r, c);
+          });
+          input.addEventListener("keyup", (e) => { if (e.key === "Shift" && holding) { holding = false; step(r, c, 1); } });
+          input.addEventListener("blur", () => (holding = false));
+          el.appendChild(input);
+        }
+        gridEl.appendChild(el);
+      }
+    }
+  }
+
+  function toggleBlackCell(r, c) {
+    const cell = gridData[r][c];
+    cell.isBlack = !cell.isBlack;
+    if (cell.isBlack) { cell.letter = ""; cell.circle = false; cell.check = false; }
+    cur = null;
+    renderAll();
+  }
+
+  function handleNavigation(e, r, c) {
+    const arrows = { ArrowRight: [0, 1], ArrowLeft: [0, -1], ArrowDown: [1, 0], ArrowUp: [-1, 0] };
+    if (arrows[e.key]) {
+      const [dr, dc] = arrows[e.key];
+      dir = dr ? "down" : "across";
+      let nr = r + dr, nc = c + dc;
+      while (nr >= 0 && nc >= 0 && nr < H && nc < W && !focusCell(nr, nc)) { nr += dr; nc += dc; }
+      highlight();
+    } else if (e.key === "Backspace") {
+      if (gridData[r][c].letter) {
+        gridData[r][c].letter = e.target.value = "";
+        gridData[r][c].edited = true;
+        e.target.parentElement.classList.add("edited");
+        fit(e.target);
+      }
+      else step(r, c, -1);
+    } else if (e.key === " ") flip();
+    else if (e.key === ".") toggleCircle(r, c);
+    else if (e.key === "#") toggleBlackCell(r, c);
+    else return;
+    e.preventDefault();
+  }
+
+  function renderClues(activeAcross, activeDown) {
+    const acrossEl = document.getElementById("acrossClues");
+    const downEl = document.getElementById("downClues");
+    acrossEl.innerHTML = "";
+    downEl.innerHTML = "";
+
+    // Only numbers in the current grid get a box. Text for other numbers is kept, so undoing a black square restores it
+    for (const [el, direction, active] of [[acrossEl, "across", activeAcross], [downEl, "down", activeDown]]) {
+      [...active].sort((a, b) => a - b).forEach((num) => el.appendChild(createClueRow(num, direction)));
+      const hidden = Object.keys(cluesData[direction]).filter((n) => cluesData[direction][n].trim() && !active.has(+n));
+      if (hidden.length) el.insertAdjacentHTML("beforeend",
+        `<small>Not in this grid, so not shown or exported: ${hidden.join(", ")}</small>`);
+    }
+  }
+
+  function createClueRow(num, direction) {
+    const div = document.createElement("div");
+    div.className = "clue-item";
+
+    const label = document.createElement("label");
+    label.textContent = `${num}.`;
+
+    const input = document.createElement("input");
+    input.type = "text";
+    input.placeholder = `Clue for ${num} ${direction}...`;
+    input.value = cluesData[direction][num] || "";
+    if (editedClues[direction].has(num)) input.classList.add("clue-edited");
+    else if (checkClues[direction].has(num)) input.classList.add("clue-check");
+    input.addEventListener("input", (e) => {
+      cluesData[direction][num] = e.target.value;
+      editedClues[direction].add(num);
+      e.target.classList.remove("clue-check");
+      e.target.classList.add("clue-edited");
+    });
+
+    div.appendChild(label);
+    div.appendChild(input);
+    return div;
+  }
+
+  function exportPuzzle(format) {
+    const { activeAcross, activeDown } = calculateNumbers();
+    const title = document.getElementById("puzzleTitle").value || "Untitled Crossword";
+    const author = document.getElementById("puzzleAuthor").value.trim();
+    const cells = gridData.flat();
+    const clue = (d, n) => (cluesData[d][n] || "").trim();
+    const nums = [...new Set([...activeAcross, ...activeDown])].sort((a, b) => a - b);
+    const missing = [...activeAcross].filter((n) => !clue("across", n)).length + [...activeDown].filter((n) => !clue("down", n)).length;
+    const blank = cells.filter((c) => !c.isBlack && !c.letter).length;
+    if ((missing || blank) && !confirm(`${missing} clues and ${blank} answer squares are empty.` +
+        (format === "puz" && blank ? " .puz needs an answer in every square, so empty ones are saved as X." : "") + " Save anyway?")) return;
+    let data;
+    if (format === "ipuz") {
+      const rows = (f) => gridData.map((row) => row.map(f));
+      const list = (d, set) => [...set].map((n) => [n, clue(d, n)]);
+      data = JSON.stringify({
+        version: "http://ipuz.org/v2", kind: ["http://ipuz.org/crossword#1"], title, author,
+        dimensions: { width: W, height: H },
+        puzzle: rows((c) => c.isBlack ? "#" : c.circle ? { cell: c.number || 0, style: { shapebg: "circle" } } : c.number || 0),
+        solution: rows((c) => c.isBlack ? "#" : c.letter || 0),
+        clues: { Across: list("across", activeAcross), Down: list("down", activeDown) }
+      }, null, 1);
+    } else data = buildPuz(title, author, cells, nums, activeAcross, activeDown, clue);
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([data]));
+    a.download = `${title.toLowerCase().replace(/[^\w-]+/g, "-")}.${format}`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  }
+
+  function buildPuz(title, author, cells, nums, activeAcross, activeDown, clue) {
+    const latin = (t) => [...t.replace(/[“”]/g, '"').replace(/[‘’]/g, "'").replace(/[–—]/g, "-")]
+      .map((ch) => ch.charCodeAt(0) < 256 ? ch.charCodeAt(0) : 63);
+    const ck = (bytes, c = 0) => { for (const b of bytes) c = (((c >> 1) | ((c & 1) << 15)) + b) & 0xffff; return c; };
+    const word = (v) => [v & 255, v >> 8];
+    const sol = latin(cells.map((c) => c.isBlack ? "." : c.letter?.[0] || "X").join(""));
+    const fill = latin(cells.map((c) => c.isBlack ? "." : "-").join(""));
+    const clues = [];
+    nums.forEach((n) => {
+      if (activeAcross.has(n)) clues.push(latin(clue("across", n)));
+      if (activeDown.has(n)) clues.push(latin(clue("down", n)));
+    });
+    const t = [...latin(title), 0], au = author ? [...latin(author), 0] : [];
+    const head = new Array(0x34).fill(0);
+    const put = (at, bytes) => head.splice(at, bytes.length, ...bytes);
+    put(2, latin("ACROSS&DOWN")); put(0x18, latin("1.3"));
+    put(0x2c, [W, H, ...word(clues.length), 1, 0]);
+    const cib = ck(head.slice(0x2c, 0x34));
+    let total = ck(au, ck(t, ck(fill, ck(sol, cib)))), partial = ck(au, ck(t));
+    clues.forEach((c) => { total = ck(c, total); partial = ck(c, partial); });
+    const parts = [cib, ck(sol), ck(fill), partial];
+    put(0, word(total)); put(0x0e, word(cib));
+    parts.forEach((p, i) => { head[0x10 + i] = "ICHE".charCodeAt(i) ^ (p & 255); head[0x14 + i] = "ATED".charCodeAt(i) ^ (p >> 8); });
+    const out = [...head, ...sol, ...fill, ...t, ...(au.length ? au : [0]), 0, ...clues.flatMap((c) => [...c, 0]), 0];
+    const section = (name, data) => out.push(...latin(name), ...word(data.length), ...word(ck(data)), ...data, 0);
+    const rebus = [...new Set(cells.filter((c) => c.letter.length > 1).map((c) => c.letter))];
+    if (rebus.length) {
+      section("GRBS", cells.map((c) => c.letter.length > 1 ? rebus.indexOf(c.letter) + 2 : 0));
+      section("RTBL", latin(rebus.map((v, i) => `${String(i + 1).padStart(2)}:${v};`).join("")));
+    }
+    if (cells.some((c) => c.circle)) {
+      const g = cells.map((c) => c.circle ? 0x80 : 0);
+      out.push(...latin("GEXT"), ...word(g.length), ...word(ck(g)), ...g, 0);
+    }
+    return new Uint8Array(out);
+  }
+
+  function fromIpuz(p) {
+    const block = p.block || "#";
+    const grid = p.puzzle.map((row, r) => row.map((v, c) => {
+      let letter = p.solution?.[r]?.[c];
+      if (letter && typeof letter === "object") letter = letter.value;
+      const isBlack = v === null || v === block || v?.cell === block;
+      return { isBlack, circle: v?.style?.shapebg === "circle", number: null,
+               letter: !isBlack && typeof letter === "string" && letter !== block ? letter.toUpperCase() : "" };
+    }));
+    const clues = (list) => Object.fromEntries((list || []).map((x) =>
+      Array.isArray(x) ? [x[0], x[1]] : [x.number, x.clue]));
+    return { title: p.title, author: p.author, grid, clues: { across: clues(p.clues?.Across), down: clues(p.clues?.Down) } };
+  }
+
+  function fromPuz(bytes) {
+    // Some files have extra bytes before the header, so look for the signature
+    const at = new TextDecoder("latin1").decode(bytes).indexOf("ACROSS&DOWN\0") - 2;
+    if (at < 0) throw new Error("It is not a .puz file.");
+    const d = bytes.subarray(at);
+    const w = d[0x2c], h = d[0x2d], count = d[0x2e] | (d[0x2f] << 8);
+    const scrambled = (d[0x32] | d[0x33]) !== 0;
+    const decoder = new TextDecoder(d[0x18] >= 50 ? "utf-8" : "windows-1252"); // version 2+ is UTF-8
+    let pos = 0x34 + 2 * w * h;
+    const next = () => {
+      let end = d.indexOf(0, pos);
+      if (end < 0) end = d.length;
+      const text = decoder.decode(d.subarray(pos, end));
+      pos = end + 1;
+      return text;
+    };
+    const title = next();
+    const author = next();
+    next(); // copyright
+    const list = Array.from({ length: count }, next);
+    next(); // notes
+
+    const sol = d.subarray(0x34, 0x34 + w * h);
+    // An all-X solution is how a puzzle without answers gets saved
+    const noAnswers = sol.every((v) => v === 46 || v === 88);
+    const grid = Array.from({ length: h }, (_, r) => Array.from({ length: w }, (_, c) => {
+      const v = sol[r * w + c];
+      return { isBlack: v === 46, circle: false, number: null,
+               letter: v === 46 || scrambled || noAnswers ? "" : String.fromCharCode(v).replace(/[^A-Za-z]/, "").toUpperCase() };
+    }));
+    // Optional sections: circles (GEXT) and multi-letter squares (GRBS, RTBL)
+    let keys = [], table = {};
+    while (pos + 8 <= d.length) {
+      const name = String.fromCharCode(...d.subarray(pos, pos + 4));
+      const len = d[pos + 4] | (d[pos + 5] << 8);
+      if (name === "GEXT") d.subarray(pos + 8, pos + 8 + len).forEach((v, i) => {
+        if (v & 0x80) grid[Math.floor(i / w)][i % w].circle = true;
+      });
+      const data = d.subarray(pos + 8, pos + 8 + len);
+      if (name === "GRBS") keys = data;
+      if (name === "RTBL") decoder.decode(data).split(";").forEach((x) => {
+        const [k, v] = x.split(":");
+        if (v) table[+k] = v;
+      });
+      pos += 9 + len;
+    }
+    if (!scrambled) keys.forEach((v, i) => { if (v && table[v - 1]) grid[Math.floor(i / w)][i % w].letter = table[v - 1]; });
+    // Clues are stored in number order, across before down
+    const clues = { across: {}, down: {} };
+    const white = (r, c) => r >= 0 && c >= 0 && r < h && c < w && !grid[r][c].isBlack;
+    let num = 0, k = 0;
+    for (let r = 0; r < h; r++) for (let c = 0; c < w; c++) {
+      if (!white(r, c)) continue;
+      const a = !white(r, c - 1) && white(r, c + 1), dn = !white(r - 1, c) && white(r + 1, c);
+      if (!a && !dn) continue;
+      num++;
+      if (a) clues.across[num] = list[k++] || "";
+      if (dn) clues.down[num] = list[k++] || "";
+    }
+    return { title, author, grid, clues, note: scrambled ? "Its answers are locked (scrambled), so they were left blank." : "" };
+  }
+
+  function openImportModal() {
+    stagedPuzzle = null;
+    document.getElementById("applyImportBtn").disabled = true;
+    document.getElementById("importModal").classList.add("open");
+  }
+
+  function closeImportModal() {
+    document.getElementById("importModal").classList.remove("open");
+  }
+
+  function handleImportFile(event) {
+    const file = event.target.files[0];
+    if (!file) return;
+
+    document.getElementById("fileNameLabel").textContent = file.name;
+    stagedPuzzle = null;
+    document.getElementById("applyImportBtn").disabled = true;
+
+    event.target.value = "";
+    if (/\.(json|ipuz|puz)$/i.test(file.name)) {
+      document.getElementById("scanWorkspace").style.display = "none";
+      const isPuz = /\.puz$/i.test(file.name);
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        try {
+          let parsed;
+          if (isPuz) parsed = fromPuz(new Uint8Array(e.target.result));
+          else {
+            const text = e.target.result.trim().replace(/^ipuz\(([\s\S]*)\);?$/, "$1");
+            parsed = JSON.parse(text);
+            if (parsed.puzzle) parsed = fromIpuz(parsed);
+          }
+          if (!parsed.grid?.[0]?.length) throw new Error("This file has no crossword grid.");
+          stagedPuzzle = parsed;
+          document.getElementById("applyImportBtn").disabled = false;
+          document.getElementById("fileNameLabel").textContent = `${file.name}: ${parsed.grid[0].length} × ${parsed.grid.length}. Click Apply to Grid.` +
+            (parsed.note ? " " + parsed.note : "");
+        } catch (err) {
+          alert("Could not open this puzzle. " + err.message);
+        }
+      };
+      if (isPuz) reader.readAsArrayBuffer(file);
+      else reader.readAsText(file);
+    } else if (file.type.startsWith("image/") || /\.(heic|heif)$/i.test(file.name)) {
+      document.getElementById("scanWorkspace").style.display = "block";
+      regions = [];
+      renderRegionList();
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        const img = new Image();
+        img.onload = () => afterPaint(() => {
+          pages = [];
+          showPage(img, true);
+          autoDetect(img);
+        });
+        img.onerror = () => openFailed();
+        img.src = e.target.result;
+      };
+      showBusy(true);
+      readable(file).then((f) => reader.readAsDataURL(f)).catch(openFailed);
+    }
+  }
+
+  function setDrawTool(tool) {
+    activeTool = tool;
+    document.getElementById("btnToolGrid").className = "tool-btn" + (tool === "grid" ? " active-grid" : "");
+    document.getElementById("btnToolAcross").className = "tool-btn" + (tool === "across" ? " active-across" : "");
+    document.getElementById("btnToolDown").className = "tool-btn" + (tool === "down" ? " active-down" : "");
+    document.getElementById("btnToolAnswers").className = "tool-btn" + (tool === "answers" ? " active-answers" : "");
+  }
+
+  function clearRegions() {
+    regions = [];
+    renderRegionList();
+    drawRegionCanvas();
+  }
+
+  function deleteRegion(id) {
+    regions = regions.filter((r) => r.id !== id);
+    renderRegionList();
+    drawRegionCanvas();
+  }
+
+  function renderRegionList() {
+    // Adding or removing a clue box makes a running analysis out of date
+    if (activeRun && activeRun.boxes !== clueBoxCount()) activeRun.stop();
+    const listEl = document.getElementById("regionList");
+    if (regions.length === 0) {
+      listEl.innerHTML = `<div style="color: #64748b; font-size: 0.85rem;">No boxes drawn yet.</div>`;
+      return;
+    }
+    listEl.innerHTML = "";
+    regions.forEach((reg, idx) => {
+      const row = document.createElement("div");
+      row.className = "region-tag";
+      row.innerHTML = `<span><span class="badge ${reg.type}">${reg.type}</span> Box #${idx + 1} (${Math.round(reg.w)}×${Math.round(reg.h)}px)</span> <button class="secondary" style="padding: 2px 8px; font-size: 0.78rem;" onclick="deleteRegion(${reg.id})">Remove</button>`;
+      listEl.appendChild(row);
+    });
+  }
+
+  const canvas = document.getElementById("regionCanvas");
+  const ctx = canvas.getContext("2d");
+
+  function getCanvasCoords(e) {
+    const rect = canvas.getBoundingClientRect();
+    const scaleX = canvas.width / rect.width;
+    const scaleY = canvas.height / rect.height;
+    return {
+      x: (e.clientX - rect.left) * scaleX,
+      y: (e.clientY - rect.top) * scaleY
+    };
+  }
+
+  let pages = [], drag = null;
+
+  function showPage(img, add) {
+    if (add) pages.push(img);
+    loadedImage = img;
+    const tabs = document.getElementById("pageTabs");
+    tabs.innerHTML = "";
+    pages.forEach((p, i) => {
+      const btn = document.createElement("button");
+      btn.className = "tool-btn" + (p === img ? " active-grid" : "");
+      btn.textContent = `Page ${i + 1}`;
+      btn.onclick = () => showPage(p);
+      const x = document.createElement("button");
+      x.className = "tool-btn";
+      x.textContent = "✕";
+      x.title = x.ariaLabel = `Delete page ${i + 1}`;
+      x.onclick = () => removePage(p);
+      const group = document.createElement("span");
+      group.className = "tool-group";
+      group.append(btn, x);
+      tabs.append(group);
+    });
+    drawRegionCanvas();
+  }
+  // Deletes the newest box of one kind on the page being shown
+  function removeBox(type) {
+    const box = regions.filter((r) => r.type === type && r.img === loadedImage).pop();
+    if (!box) {
+      document.getElementById("scanStatus").textContent = `There is no ${type === "across" ? "Across" : "Down"} box on this page.`;
+      return;
+    }
+    regions = regions.filter((r) => r !== box);
+    drawRegionCanvas();
+    renderRegionList();
+  }
+
+  // Removes a page and its boxes; puzzle text already imported is kept
+  function removePage(page) {
+    const i = pages.indexOf(page);
+    pages.splice(i, 1);
+    regions = regions.filter((r) => r.img !== page);
+    drag = currentBox = null;
+    stagedPuzzle = null;
+    document.getElementById("applyImportBtn").disabled = true;
+    const next = loadedImage !== page ? loadedImage : pages[Math.min(i, pages.length - 1)] || null;
+    showPage(next);
+    if (!next) {
+      canvas.width = canvas.height = 0;
+      document.getElementById("scanStatus").textContent = "All pages removed. Choose a file or add a page.";
+    }
+    renderRegionList();
+  }
+
+  // Most browsers cannot open HEIC, so convert those photos to JPEG first
+  let heicLoad = null;
+  async function readable(file) {
+    if (!/\.(heic|heif)$/i.test(file.name) && !/heic|heif/.test(file.type)) return file;
+    if (!window.HeicTo) {
+      heicLoad = heicLoad || new Promise((resolve, reject) => {
+        const script = document.createElement("script");
+        script.src = "https://cdn.jsdelivr.net/npm/heic-to@1.6.6/dist/iife/heic-to.js";
+        script.onload = resolve;
+        script.onerror = () => { heicLoad = null; reject(new Error("The HEIC converter could not be downloaded.")); };
+        document.head.appendChild(script);
+      });
+      await heicLoad;
+    }
+    const blob = await HeicTo({ blob: file, type: "image/jpeg", quality: 0.95 });
+    return new File([blob], file.name.replace(/\.hei[cf]$/i, ".jpg"), { type: "image/jpeg" });
+  }
+
+  const showBusy = (on) => (document.getElementById("busy").hidden = !on);
+  // Lets the spinner appear on screen before slow work starts
+  const afterPaint = (work) => requestAnimationFrame(() => setTimeout(() => {
+    try { work(); } finally { showBusy(false); }
+  }));
+  function openFailed(err) {
+    showBusy(false);
+    alert("Could not open this image. " + (err?.message || ""));
+  }
+
+  function addPage(event) {
+    const file = event.target.files[0];
+    if (!file) return;
+    const img = new Image();
+    img.onload = () => afterPaint(() => {
+      const first = !pages.length;
+      showPage(img, true);
+      if (first) autoDetect(img);
+      else setDrawTool("answers");
+    });
+    img.onerror = () => openFailed();
+    showBusy(true);
+    readable(file).then((f) => (img.src = URL.createObjectURL(f))).catch(openFailed);
+    event.target.value = "";
+  }
+
+  // 1 = dark pixel
+  function inkMap(source) {
+    const off = document.createElement("canvas");
+    off.width = source.width; off.height = source.height;
+    const o = off.getContext("2d");
+    o.fillStyle = "#fff"; o.fillRect(0, 0, off.width, off.height);
+    o.drawImage(source, 0, 0);
+    const d = o.getImageData(0, 0, off.width, off.height).data;
+    const ink = new Uint8Array(off.width * off.height);
+    for (let i = 0; i < ink.length; i++) ink[i] = d[4 * i] * 0.3 + d[4 * i + 1] * 0.59 + d[4 * i + 2] * 0.11 < 140 ? 1 : 0;
+    return { ink, w: off.width, h: off.height };
+  }
+
+  // A grid has several long lines both ways; a framed notes panel or photo edge does not
+  function ruled(ink, w, box) {
+    const count = (len, other, at) => {
+      let lines = 0, last = -9;
+      for (let i = 0; i < len; i++) {
+        let n = 0;
+        for (let j = 0; j < other; j++) n += ink[at(i, j)];
+        if (n > other * 0.55) { if (i - last > 3) lines++; last = i; }
+      }
+      return lines;
+    };
+    return count(box.w, box.h, (i, j) => (box.y + j) * w + box.x + i) >= 4 &&
+           count(box.h, box.w, (i, j) => (box.y + i) * w + box.x + j) >= 4;
+  }
+
+  // Largest connected dark shape is taken to be the grid
+  function findGrid({ ink, w, h }, needLines = true) {
+    const seen = new Uint8Array(ink.length);
+    let best = null;
+    // A printed grid is one connected mass of black squares and lines, clear of the picture's edge.
+    // Its lines need not be straight, which they rarely are in a photo of a book
+    const inside = (b) => b.x > 0 && b.y > 0 && b.x + b.w < w && b.y + b.h < h;
+    const solid = (b, dark) => dark > b.w * b.h * 0.15 && dark < b.w * b.h * 0.75;
+    for (let i = 0; i < ink.length; i++) {
+      if (!ink[i] || seen[i]) continue;
+      const stack = [i];
+      let x0 = w, x1 = 0, y0 = h, y1 = 0;
+      seen[i] = 1;
+      let dark = 0;
+      while (stack.length) {
+        const k = stack.pop(), x = k % w, y = (k - x) / w;
+        dark++;
+        x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y);
+        for (const n of [x > 0 ? k - 1 : -1, x < w - 1 ? k + 1 : -1, k - w, k + w])
+          if (n >= 0 && n < ink.length && ink[n] && !seen[n]) { seen[n] = 1; stack.push(n); }
+      }
+      const box = { x: x0, y: y0, w: x1 - x0 + 1, h: y1 - y0 + 1 };
+      const ratio = box.w / box.h;
+      if (ratio > 0.35 && ratio < 2.8 && box.w > w * 0.15 && (!best || box.w * box.h > best.w * best.h) && (!needLines || (inside(box) && (solid(box, dark) || ruled(ink, w, box))))) best = box;
+    }
+    return best;
+  }
+
+  function inkBounds({ ink, w }, x0, y0, x1, y1) {
+    let l = x1, r = x0, t = y1, b = y0, count = 0;
+    for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) if (ink[y * w + x]) {
+      l = Math.min(l, x); r = Math.max(r, x); t = Math.min(t, y); b = Math.max(b, y); count++;
+    }
+    return count > 200 ? { x: l - 6, y: t - 6, w: r - l + 13, h: b - t + 13 } : null;
+  }
+
+  // Dark compared with the brightest paper nearby, so a shadow is not mistaken for ink
+  function evenInk(source) {
+    const w = source.width, h = source.height;
+    const off = document.createElement("canvas");
+    off.width = w; off.height = h;
+    const o = off.getContext("2d");
+    o.fillStyle = "#fff"; o.fillRect(0, 0, w, h);
+    o.drawImage(source, 0, 0);
+    const d = o.getImageData(0, 0, w, h).data;
+    const gray = Float32Array.from({ length: w * h }, (_, i) => d[4 * i] * 0.3 + d[4 * i + 1] * 0.59 + d[4 * i + 2] * 0.11);
+    const size = Math.max(8, Math.round(Math.max(w, h) / 10)), cw = Math.ceil(w / size), ch = Math.ceil(h / size);
+    const peak = new Float32Array(cw * ch);
+    for (let i = 0; i < gray.length; i++) {
+      const k = Math.floor(Math.floor(i / w) / size) * cw + Math.floor((i % w) / size);
+      peak[k] = Math.max(peak[k], gray[i]);
+    }
+    const ink = new Uint8Array(w * h);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      const bx = Math.max(0, Math.min(cw - 1, x / size - 0.5)), by = Math.max(0, Math.min(ch - 1, y / size - 0.5));
+      const x0 = Math.floor(bx), y0 = Math.floor(by), x1 = Math.min(cw - 1, x0 + 1), y1 = Math.min(ch - 1, y0 + 1);
+      const fx = bx - x0, fy = by - y0;
+      const paper = (peak[y0 * cw + x0] * (1 - fx) + peak[y0 * cw + x1] * fx) * (1 - fy) +
+                    (peak[y1 * cw + x0] * (1 - fx) + peak[y1 * cw + x1] * fx) * fy;
+      ink[y * w + x] = gray[y * w + x] < paper * 0.6 ? 1 : 0;
+    }
+    return { ink, w, h };
+  }
+
+  // Count the ruled lines across the grid box
+  function guessSize(box, source = squareUp(box)) {
+    const { ink, w, h } = evenInk(source);
+    const count = (len, other, at) => {
+      let lines = 0, last = -9;
+      for (let i = 0; i < len; i++) {
+        let n = 0;
+        for (let j = 0; j < other; j++) n += ink[at(i, j)];
+        if (n > other * 0.8) { if (i - last > 3) lines++; last = i; }
+      }
+      return lines - 1;
+    };
+    // Squares are square, so one spacing serves both directions. Gather the gaps between
+    // neighbouring thin lines in narrow strips, where even bent lines are nearly straight.
+    const gaps = [];
+    const strips = (len, other, at) => {
+      const depth = Math.floor(other / 8);
+      for (let band = 0; band < 8; band++) {
+        let start = -1, last = null;
+        for (let i = 0; i <= len; i++) {
+          let n = 0;
+          for (let j = 0; i < len && j < depth; j++) n += ink[at(i, band * depth + j)];
+          if (n > depth * 0.7) { if (start < 0) start = i; continue; }
+          if (start < 0) continue;
+          // Wide runs are black squares, not lines
+          const mid = (start + i - 1) / 2, thin = i - start <= len / 60 + 4;
+          if (thin && last !== null && mid - last >= 10) gaps.push(mid - last);
+          last = thin ? mid : null;
+          start = -1;
+        }
+      }
+    };
+    strips(w, h, (i, j) => j * w + i);
+    strips(h, w, (i, j) => i * w + j);
+    gaps.sort((a, b) => a - b);
+    // The smallest gap that turns up often is one square; longer ones span several
+    let pitch = 0;
+    for (const g of gaps) {
+      const close = gaps.filter((v) => v >= g && v <= g * 1.15);
+      if (close.length >= Math.max(5, gaps.length * 0.2)) { const mid = close[close.length >> 1], full = gaps.filter((v) => v > mid * 0.85 && v < mid * 1.15);
+        pitch = full.reduce((sum, v) => sum + v, 0) / full.length; break; }
+    }
+    // A box that is very nearly square is taken to have as many rows as columns
+    const square = Math.abs(w / h - 1) < 0.04;
+    const cols = pitch ? Math.round((square ? (w + h) / 2 : w) / pitch) : 0;
+    const rows = pitch ? Math.round((square ? (w + h) / 2 : h) / pitch) : 0;
+    const ok = (n) => n >= 3 && n <= 40;
+    if (ok(cols) && ok(rows)) {
+      sizeTyped = false;
+      document.getElementById("scanW").value = cols;
+      document.getElementById("scanH").value = rows;
+      document.getElementById("scanStatus").textContent = `Grid looks like ${cols} wide by ${rows} high. Check the boxes and size, then analyze.`;
+    } else document.getElementById("scanStatus").textContent = "Could not count the grid squares. Adjust the box or enter the size.";
+  }
+
+  // Black text on white, judged against the surrounding paper so shadows do not matter
+  function textMap(source) {
+    const w = source.width, h = source.height;
+    const off = document.createElement("canvas");
+    off.width = w; off.height = h;
+    const o = off.getContext("2d");
+    o.fillStyle = "#fff"; o.fillRect(0, 0, w, h);
+    o.drawImage(source, 0, 0);
+    const d = o.getImageData(0, 0, w, h).data;
+    const gray = new Float64Array(w * h), sum = new Float64Array((w + 1) * (h + 1));
+    for (let y = 0; y < h; y++) for (let x = 0, row = 0; x < w; x++) {
+      const i = y * w + x;
+      gray[i] = d[4 * i] * 0.3 + d[4 * i + 1] * 0.59 + d[4 * i + 2] * 0.11;
+      row += gray[i];
+      sum[(y + 1) * (w + 1) + x + 1] = sum[y * (w + 1) + x + 1] + row;
+    }
+    const ink = new Uint8Array(w * h), R = 30;
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      const l = Math.max(0, x - R), r = Math.min(w, x + R + 1), t = Math.max(0, y - R), b = Math.min(h, y + R + 1);
+      const mean = (sum[b * (w + 1) + r] - sum[t * (w + 1) + r] - sum[b * (w + 1) + l] + sum[t * (w + 1) + l]) / ((r - l) * (b - t));
+      ink[y * w + x] = gray[y * w + x] < mean * 0.75 ? 1 : 0;
+    }
+    return { ink, w, h };
+  }
+
+  function cleanForText(source) {
+    // Measure the typical letter height, then scale it to about 33 pixels
+    const first = textMap(source), heights = [];
+    for (let y = 0, run = 0; y <= first.h; y++) {
+      let dark = 0;
+      for (let x = 0; y < first.h && x < first.w; x++) dark += first.ink[y * first.w + x];
+      if (dark > 2) run++;
+      else { if (run > 5) heights.push(run); run = 0; }
+    }
+    heights.sort((a, b) => a - b);
+    const zoom = Math.max(1, Math.min(3.5, 45 / (heights[heights.length >> 1] || 15)));
+    const big = document.createElement("canvas");
+    big.width = Math.round(source.width * zoom); big.height = Math.round(source.height * zoom);
+    const o = big.getContext("2d");
+    o.drawImage(source, 0, 0, big.width, big.height);
+    const { ink, w, h } = textMap(big);
+    const img = o.createImageData(w, h);
+    for (let i = 0; i < ink.length; i++) img.data.set(ink[i] ? [0, 0, 0, 255] : [255, 255, 255, 255], 4 * i);
+    o.putImageData(img, 0, 0);
+    return big;
+  }
+
+  // Find lines of print away from the grid, then split them into Across and Down
+  function findClueBoxes(img, grid) {
+    const { ink, w, h } = textMap(img);
+    const seen = new Uint8Array(ink.length), glyphs = [];
+    for (let i = 0; i < ink.length; i++) {
+      if (!ink[i] || seen[i]) continue;
+      const stack = [i];
+      let l = w, r = 0, t = h, b = 0, n = 0;
+      seen[i] = 1;
+      while (stack.length) {
+        const k = stack.pop(), x = k % w, y = (k - x) / w;
+        n++; l = Math.min(l, x); r = Math.max(r, x); t = Math.min(t, y); b = Math.max(b, y);
+        for (const j of [x > 0 ? k - 1 : -1, x < w - 1 ? k + 1 : -1, k - w, k + w])
+          if (j >= 0 && j < ink.length && ink[j] && !seen[j]) { seen[j] = 1; stack.push(j); }
+      }
+      const inGrid = r > grid.x - 5 && l < grid.x + grid.w + 5 && b > grid.y - 5 && t < grid.y + grid.h + 5;
+      if (!inGrid && n > 8 && b - t > 5 && b - t < h * 0.05 && r - l < w * 0.06) glyphs.push({ l, r, t, b });
+    }
+    if (glyphs.length < 20) return [];
+    const m = glyphs.map((g) => g.b - g.t).sort((a, b) => a - b)[glyphs.length >> 1];
+    const lines = [];
+    glyphs.filter((g) => g.b - g.t < m * 2.2).sort((a, b) => a.l - b.l).forEach((g) => {
+      const mid = (g.t + g.b) / 2;
+      const line = lines.find((q) => Math.abs(mid - q.mid) < m * 0.7 && g.l - q.r < m * 3.5);
+      if (line) {
+        line.r = Math.max(line.r, g.r); line.t = Math.min(line.t, g.t); line.b = Math.max(line.b, g.b); line.n++;
+        // Follow the line as it goes, so sloping or curved print stays together
+        if (g.b - g.t > m * 0.8) line.mid = mid;
+      } else lines.push({ ...g, mid, n: 1 });
+    });
+    // Group lines into columns by horizontal overlap
+    const columns = [];
+    lines.filter((q) => q.n >= 5).sort((a, b) => (b.r - b.l) - (a.r - a.l)).forEach((q) => {
+      const col = columns.find((c) => Math.min(c.r, q.r) - Math.max(c.l, q.l) > (q.r - q.l) * 0.5);
+      if (col) { col.lines.push(q); col.l = Math.min(col.l, q.l); col.r = Math.max(col.r, q.r); }
+      else columns.push({ l: q.l, r: q.r, lines: [q] });
+    });
+    const main = columns.filter((c) => c.lines.length >= 4).sort((a, b) => b.lines.length - a.lines.length).slice(0, 2);
+    const around = (list) => {
+      const l = Math.max(0, Math.min(...list.map((q) => q.l)) - m), t = Math.max(0, Math.min(...list.map((q) => q.t)) - m / 2);
+      return { x: l, y: t, w: Math.min(w, Math.max(...list.map((q) => q.r)) + m) - l,
+               h: Math.min(h, Math.max(...list.map((q) => q.b)) + m / 2) - t };
+    };
+    // Down can run into a second column: then the first column holds Across with Down beneath it
+    if (main.length === 2) {
+      const [left, right] = [...main].sort((a, b) => a.l - b.l);
+      const list = [...left.lines].sort((a, b) => a.mid - b.mid);
+      const top = Math.min(...right.lines.map((q) => q.mid));
+      for (let i = 3; i < list.length - 2; i++)
+        if (list[i].t - list[i - 1].b > m * 2 && Math.abs(list[i].mid - top) < m * 4)
+          return [["across", around(list.slice(0, i))], ["down", around(list.slice(i))], ["down", around(right.lines)]];
+    }
+    if (main.length === 2) return main.sort((a, b) => a.l - b.l).map((c, i) => [i ? "down" : "across", around(c.lines)]);
+    if (!main.length) return [];
+    // One column: the widest vertical space separates the two lists
+    const list = main[0].lines.sort((a, b) => a.mid - b.mid);
+    let cut = 0, gap = 0;
+    for (let i = 3; i < list.length - 2; i++) if (list[i].t - list[i - 1].b > gap) { gap = list[i].t - list[i - 1].b; cut = i; }
+    return cut ? [["across", around(list.slice(0, cut))], ["down", around(list.slice(cut))]] : [["across", around(list)]];
+  }
+
+  function autoDetect(img) {
+    const map = inkMap(img), { w, h } = map;
+    // A tilted grid has no straight lines until its box is straightened, so the last try does not ask for them
+    const grid = findGrid(map) || findGrid(textMap(img)) || findGrid(map, false);
+    if (!grid) { document.getElementById("scanStatus").textContent = "No grid found. Draw the boxes by hand."; return; }
+    regions.push({ id: Math.random(), type: "grid", img, ...grid });
+    findClueBoxes(img, grid).forEach(([type, box]) => regions.push({ id: Math.random(), type, img, ...box }));
+    guessSize(regions.find((r) => r.type === "grid" && r.img === img));
+    renderRegionList();
+    drawRegionCanvas();
+  }
+
+  // Which edges of which box are under the pointer
+  function hit(p) {
+    const pad = 9 * canvas.width / canvas.getBoundingClientRect().width;
+    for (const box of regions.filter((r) => r.img === loadedImage).reverse()) {
+      if (p.x < box.x - pad || p.x > box.x + box.w + pad || p.y < box.y - pad || p.y > box.y + box.h + pad) continue;
+      const edge = (Math.abs(p.y - box.y) < pad ? "n" : Math.abs(p.y - box.y - box.h) < pad ? "s" : "") +
+                   (Math.abs(p.x - box.x) < pad ? "w" : Math.abs(p.x - box.x - box.w) < pad ? "e" : "");
+      return { box, edge };
+    }
+    return null;
+  }
+
+  canvas.addEventListener("pointerdown", (e) => {
+    if (!loadedImage) return;
+    canvas.setPointerCapture(e.pointerId);
+    const p = getCanvasCoords(e);
+    const found = hit(p);
+    if (found) drag = { ...found, p, start: { ...found.box } };
+    else { isDrawing = true; startX = p.x; startY = p.y; currentBox = { x: p.x, y: p.y, w: 0, h: 0 }; }
+  });
+
+  canvas.addEventListener("pointermove", (e) => {
+    const p = getCanvasCoords(e);
+    const cx = Math.max(0, Math.min(canvas.width, p.x)), cy = Math.max(0, Math.min(canvas.height, p.y));
+    if (drag) {
+      const { box, start: s0, edge } = drag, dx = p.x - drag.p.x, dy = p.y - drag.p.y;
+      if (!edge) {
+        box.x = Math.max(0, Math.min(canvas.width - s0.w, s0.x + dx));
+        box.y = Math.max(0, Math.min(canvas.height - s0.h, s0.y + dy));
+      } else {
+        if (edge.includes("w")) { box.x = Math.min(cx, s0.x + s0.w - 20); box.w = s0.x + s0.w - box.x; }
+        if (edge.includes("e")) box.w = Math.max(20, cx - s0.x);
+        if (edge.includes("n")) { box.y = Math.min(cy, s0.y + s0.h - 20); box.h = s0.y + s0.h - box.y; }
+        if (edge.includes("s")) box.h = Math.max(20, cy - s0.y);
+      }
+    } else if (isDrawing) {
+      currentBox = { x: Math.min(startX, cx), y: Math.min(startY, cy), w: Math.abs(cx - startX), h: Math.abs(cy - startY) };
+    } else {
+      const f = hit(p);
+      canvas.style.cursor = !f ? "crosshair" : !f.edge ? "move" :
+        ({ n: "ns", s: "ns", e: "ew", w: "ew", nw: "nwse", se: "nwse", ne: "nesw", sw: "nesw" })[f.edge] + "-resize";
+      return;
+    }
+    drawRegionCanvas();
+  });
+
+  canvas.addEventListener("pointerup", () => {
+    let changed = drag && drag.box;
+    if (isDrawing && currentBox && currentBox.w > 10 && currentBox.h > 10) {
+      if (activeTool === "grid" || activeTool === "answers") regions = regions.filter((r) => r.type !== activeTool);
+      changed = { id: Math.random(), type: activeTool, img: loadedImage, ...currentBox };
+      regions.push(changed);
+    }
+    isDrawing = false; drag = null; currentBox = null;
+    if (changed && changed.type === "grid") guessSize(changed);
+    renderRegionList();
+    drawRegionCanvas();
+  });
+
+  function drawRegionCanvas() {
+    if (!loadedImage) return;
+    canvas.width = loadedImage.width;
+    canvas.height = loadedImage.height;
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    ctx.drawImage(loadedImage, 0, 0);
+
+    const colors = {
+      grid: "#059669",
+      across: "#0284c7",
+      down: "#7c3aed",
+      answers: "#b45309"
+    };
+
+    const mine = regions.filter((r) => r.img === loadedImage);
+    const allBoxes = currentBox ? [...mine, { type: activeTool, ...currentBox }] : mine;
+
+    allBoxes.forEach((box) => {
+      ctx.save();
+      ctx.strokeStyle = colors[box.type];
+      ctx.lineWidth = Math.max(3, canvas.width / 300);
+      ctx.strokeRect(box.x, box.y, box.w, box.h);
+
+      ctx.fillStyle = colors[box.type] + "26";
+      ctx.fillRect(box.x, box.y, box.w, box.h);
+
+      ctx.fillStyle = colors[box.type];
+      const fontSize = Math.max(14, Math.round(canvas.width / 55));
+      ctx.font = `bold ${fontSize}px sans-serif`;
+      ctx.fillText(box.type.toUpperCase(), box.x + 6, box.y + fontSize + 4);
+      ctx.restore();
+    });
+  }
+
+  // Angle at which ruled lines, text lines and number columns line up most sharply
+  function skewAngle(source) {
+    const { ink, w, h } = inkMap(source);
+    const all = [];
+    for (let i = 0; i < ink.length; i++) if (ink[i]) all.push(i);
+    if (all.length < 200) return 0;
+    const every = Math.ceil(all.length / 30000);
+    const pts = all.filter((_, i) => i % every === 0).map((i) => [i % w, Math.floor(i / w)]);
+    const score = (deg) => {
+      const t = Math.tan((deg * Math.PI) / 180), rows = new Float64Array(h + w), cols = new Float64Array(w + h);
+      const oy = Math.round(w / 4), ox = Math.round(h / 4);
+      for (const [x, y] of pts) { rows[Math.round(y - x * t) + oy]++; cols[Math.round(x + y * t) + ox]++; }
+      let total = 0;
+      for (const v of rows) total += v * v;
+      for (const v of cols) total += v * v;
+      return total;
+    };
+    let best = 0, top = score(0);
+    for (const [range, inc] of [[10, 0.5], [0.5, 0.05]]) {
+      const mid = best;
+      for (let a = mid - range; a <= mid + range; a += inc) {
+        const v = score(a);
+        if (v > top) { top = v; best = a; }
+      }
+    }
+    return Math.abs(best) < 0.12 ? 0 : best;
+  }
+
+  // Corners of the grid: top-left, top-right, bottom-right, bottom-left
+  function gridCorners(source) {
+    let map = inkMap(source), box = findGrid(map);
+    // In uneven light the grid can run into its shaded surroundings, so compare each pixel with its neighbours
+    if (!box) { map = textMap(source); box = findGrid(map); }
+    if (!box) return null;
+    // Flood the outline from its top line, then take the extreme points
+    let start = -1;
+    for (let y = box.y; start < 0 && y < box.y + box.h; y++) if (map.ink[y * map.w + box.x + (box.w >> 1)]) start = y * map.w + box.x + (box.w >> 1);
+    if (start < 0) return null;
+    const seen = new Uint8Array(map.ink.length), stack = [start], best = [null, null, null, null], top = [-1e9, -1e9, -1e9, -1e9];
+    seen[start] = 1;
+    while (stack.length) {
+      const k = stack.pop(), x = k % map.w, y = (k - x) / map.w;
+      [-x - y, x - y, x + y, y - x].forEach((v, i) => { if (v > top[i]) { top[i] = v; best[i] = [x, y]; } });
+      for (const n of [x > 0 ? k - 1 : -1, x < map.w - 1 ? k + 1 : -1, k - map.w, k + map.w])
+        if (n >= 0 && n < map.ink.length && map.ink[n] && !seen[n]) { seen[n] = 1; stack.push(n); }
+    }
+    return best;
+  }
+
+  // Smile correction for a grid: trace its four outer edges and straighten any bow
+  function unbowGrid(source) {
+    const map = inkMap(source), box = findGrid(map), q = box && gridCorners(source);
+    if (!q) return source;
+    const [tl, tr, br, bl] = q;
+    const outline = new Uint8Array(map.ink.length), stack = [];
+    const solid = inkMap(source);
+    const seed = tl[1] * map.w + tl[0];
+    if (solid.ink[seed]) { outline[seed] = 1; stack.push(seed); }
+    while (stack.length) {
+      const k = stack.pop(), x = k % map.w;
+      for (const n of [x > 0 ? k - 1 : -1, x < map.w - 1 ? k + 1 : -1, k - map.w, k + map.w])
+        if (n >= 0 && n < outline.length && solid.ink[n] && !outline[n]) { outline[n] = 1; stack.push(n); }
+    }
+    // How far one edge strays from the straight line between its corners, as a fitted curve
+    const bow = (a, b, flat, inward) => {
+      const i = flat ? 0 : 1, j = 1 - i, len = b[i] - a[i];
+      const pts = [];
+      for (let k = Math.ceil(len * 0.03); k < len * 0.97; k += 3) {
+        const t = k / len, along = Math.round(a[i] + k), line = a[j] + (b[j] - a[j]) * t;
+        const reach = Math.round(Math.min(box.w, box.h) * 0.08);
+        for (let d = -reach; d <= reach; d++) {
+          const c = Math.round(line + d * inward);
+          const x = flat ? along : c, y = flat ? c : along;
+          if (x >= 0 && y >= 0 && x < map.w && y < map.h && outline[y * map.w + x]) { pts.push([t, c - line]); break; }
+        }
+      }
+      // Fit offset = amount * 4t(1-t), ignoring stray points
+      let amount = 0;
+      for (let pass = 0; pass < 3; pass++) {
+        let top = 0, bottom = 0;
+        for (const [t, off] of pts) {
+          const f = 4 * t * (1 - t);
+          if (pass && Math.abs(off - amount * f) > 4) continue;
+          top += off * f; bottom += f * f;
+        }
+        amount = bottom ? top / bottom : 0;
+      }
+      const fits = pts.filter(([t, off]) => Math.abs(off - amount * 4 * t * (1 - t)) <= 4).length;
+      return fits < pts.length * 0.75 || Math.abs(amount) > Math.max(box.w, box.h) * 0.08 ? 0 : amount;
+    };
+    const top = bow(tl, tr, true, 1), bottom = bow(bl, br, true, -1);
+    const left = bow(tl, bl, false, 1), right = bow(tr, br, false, -1);
+    if (Math.max(...[top, bottom, left, right].map(Math.abs)) < Math.max(4.5, box.w * 0.006)) return source;
+    const span = (a, b) => [Math.min(a, b), Math.max(a, b)];
+    const [x0, x1] = span((tl[0] + bl[0]) / 2, (tr[0] + br[0]) / 2), [y0, y1] = span((tl[1] + tr[1]) / 2, (bl[1] + br[1]) / 2);
+    const margin = Math.round(box.w * 0.04);
+    if (window.__log) window.__log.push(["grid", top, bottom, left, right].map(String));
+    return remap(source, (x, y) => {
+      if (x < box.x - margin || x > box.x + box.w + margin || y < box.y - margin || y > box.y + box.h + margin) return [x, y];
+      const u = Math.max(0, Math.min(1, (x - x0) / (x1 - x0))), v = Math.max(0, Math.min(1, (y - y0) / (y1 - y0)));
+      const fu = 4 * u * (1 - u), fv = 4 * v * (1 - v);
+      return [x + (left * (1 - u) + right * u) * fv, y + (top * (1 - v) + bottom * v) * fu];
+    });
+  }
+
+  // Build a new picture, taking each pixel from wherever `from` says
+  function remap(source, from) {
+    const w = source.width, h = source.height;
+    const copy = document.createElement("canvas"), out = document.createElement("canvas");
+    copy.width = out.width = w; copy.height = out.height = h;
+    const c = copy.getContext("2d");
+    c.fillStyle = "#fff"; c.fillRect(0, 0, w, h);
+    c.drawImage(source, 0, 0);
+    const src = c.getImageData(0, 0, w, h).data, o = out.getContext("2d"), img = o.createImageData(w, h);
+    img.data.fill(255);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      const [u, v] = from(x, y), ui = Math.floor(u), vi = Math.floor(v);
+      if (ui < 0 || vi < 0 || ui >= w - 1 || vi >= h - 1) continue;
+      const a = u - ui, b = v - vi, i = (vi * w + ui) * 4, row = w * 4;
+      for (let k = 0; k < 3; k++)
+        img.data[(y * w + x) * 4 + k] = (src[i + k] * (1 - a) + src[i + 4 + k] * a) * (1 - b) +
+          (src[i + row + k] * (1 - a) + src[i + row + 4 + k] * a) * b;
+    }
+    o.putImageData(img, 0, 0);
+    return out;
+  }
+
+  // Smile correction for print: find the curve that makes the text lines sharpest
+  function unbowText(source) {
+    if (!document.getElementById("autoDeskew").checked) return source;
+    const { ink, w, h } = textMap(source);
+    const all = [];
+    for (let i = 0; i < ink.length; i++) if (ink[i]) all.push(i);
+    if (all.length < 300) return source;
+    const every = Math.ceil(all.length / 30000);
+    const pts = all.filter((_, i) => i % every === 0).map((i) => [i % w, Math.floor(i / w)]);
+    const curve = (x) => 1 - ((2 * x) / w - 1) ** 2;
+    const reach = Math.round(Math.min(40, w * 0.06));
+    const score = (amount) => {
+      const rows = new Float64Array(h + 2 * reach);
+      for (const [x, y] of pts) rows[Math.round(y - amount * curve(x)) + reach]++;
+      return rows.reduce((sum, v) => sum + v * v, 0);
+    };
+    let best = 0, top = score(0);
+    const flat = top;
+    for (let a = -reach; a <= reach; a++) {
+      const v = score(a);
+      if (v > top) { top = v; best = a; }
+    }
+    if (window.__log) window.__log.push(["text", best, top / flat].map(String));
+    if (Math.abs(best) < 3 || top < flat * 1.12) return source;
+    return remap(source, (x, y) => [x, y + best * curve(x)]);
+  }
+
+  // Stretch the page so the four given corners become a rectangle
+  function flatten(source, q, tight) {
+    const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+    const w = (dist(q[0], q[1]) + dist(q[3], q[2])) / 2, h = (dist(q[0], q[3]) + dist(q[1], q[2])) / 2;
+    const px = tight ? 0 : Math.round(source.width * 0.08), py = tight ? 0 : Math.round(source.height * 0.08);
+    const x0 = tight ? 0 : (q[0][0] + q[3][0]) / 2 + px, y0 = tight ? 0 : (q[0][1] + q[1][1]) / 2 + py;
+    const out = [[x0, y0], [x0 + w, y0], [x0 + w, y0 + h], [x0, y0 + h]];
+    // Solve for the mapping from the flat page back to the photo
+    const m = out.flatMap(([x, y], i) => {
+      const [u, v] = q[i];
+      return [[x, y, 1, 0, 0, 0, -u * x, -u * y, u], [0, 0, 0, x, y, 1, -v * x, -v * y, v]];
+    });
+    for (let c = 0; c < 8; c++) {
+      let p = c;
+      for (let r = c + 1; r < 8; r++) if (Math.abs(m[r][c]) > Math.abs(m[p][c])) p = r;
+      [m[c], m[p]] = [m[p], m[c]];
+      for (let r = 0; r < 8; r++) if (r !== c) {
+        const f = m[r][c] / m[c][c];
+        for (let k = c; k < 9; k++) m[r][k] -= f * m[c][k];
+      }
+    }
+    const k = m.map((row, i) => row[8] / row[i]);
+    const from = document.createElement("canvas"), to = document.createElement("canvas");
+    from.width = source.width; from.height = source.height;
+    const f = from.getContext("2d");
+    f.fillStyle = "#fff"; f.fillRect(0, 0, from.width, from.height);
+    f.drawImage(source, 0, 0);
+    to.width = tight ? Math.round(w) + 1 : source.width + 2 * px; to.height = tight ? Math.round(h) + 1 : source.height + 2 * py;
+    const src = f.getImageData(0, 0, from.width, from.height).data;
+    const g = to.getContext("2d"), img = g.createImageData(to.width, to.height);
+    img.data.fill(255);
+    for (let y = 0; y < to.height; y++) for (let x = 0; x < to.width; x++) {
+      const z = k[6] * x + k[7] * y + 1;
+      const u = (k[0] * x + k[1] * y + k[2]) / z, v = (k[3] * x + k[4] * y + k[5]) / z;
+      const ui = Math.floor(u), vi = Math.floor(v);
+      if (ui < 0 || vi < 0 || ui >= from.width - 1 || vi >= from.height - 1) continue;
+      const a = u - ui, b = v - vi, i = (vi * from.width + ui) * 4, row = from.width * 4;
+      for (let c = 0; c < 3; c++)
+        img.data[(y * to.width + x) * 4 + c] = (src[i + c] * (1 - a) + src[i + 4 + c] * a) * (1 - b) +
+          (src[i + row + c] * (1 - a) + src[i + row + 4 + c] * a) * b;
+    }
+    g.putImageData(img, 0, 0);
+    return to;
+  }
+
+  // Cut out a grid with a small margin and pull its four corners out to a true rectangle
+  function squareUp(box) {
+    const m = Math.round(Math.max(box.w, box.h) * 0.03);
+    const wide = cropRegionToCanvas({ ...box, x: box.x - m, y: box.y - m, w: box.w + 2 * m, h: box.h + 2 * m });
+    const straight = unbowGrid(deskew(wide));
+    const q = gridCorners(straight);
+    const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+    if (!q || dist(q[0], q[1]) < box.w * 0.7 || dist(q[0], q[3]) < box.h * 0.7) {
+      // No dark outline found. Trim to the faint one, or a loose box puts every square out of line
+      const plain = deskew(cropRegionToCanvas(box)), g = findGrid(textMap(plain), false);
+      if (!g || g.w < plain.width * 0.7 || g.h < plain.height * 0.7) return plain;
+      const cut = document.createElement("canvas");
+      cut.width = g.w; cut.height = g.h;
+      cut.getContext("2d").drawImage(plain, g.x, g.y, g.w, g.h, 0, 0, g.w, g.h);
+      return cut;
+    }
+    const flat = flatten(straight, q, true);
+    flat.squared = true;
+    return flat;
+  }
+
+  function deskew(source) {
+    if (!document.getElementById("autoDeskew").checked) return source;
+    const angle = skewAngle(source);
+    if (!angle) return source;
+    const off = document.createElement("canvas");
+    off.width = source.width; off.height = source.height;
+    const o = off.getContext("2d");
+    o.fillStyle = "#fff"; o.fillRect(0, 0, off.width, off.height);
+    o.translate(off.width / 2, off.height / 2);
+    o.rotate((-angle * Math.PI) / 180);
+    o.drawImage(source, -off.width / 2, -off.height / 2);
+    return off;
+  }
+
+  function cropRegionToCanvas(box) {
+    const off = document.createElement("canvas");
+    off.width = Math.round(box.w);
+    off.height = Math.round(box.h);
+    const octx = off.getContext("2d");
+    octx.drawImage(
+      box.img || loadedImage,
+      Math.round(box.x), Math.round(box.y), Math.round(box.w), Math.round(box.h),
+      0, 0, off.width, off.height
+    );
+    return deskew(off);
+  }
+
+  function detectGridFromBox(gridBox, cols, rows, threshold, off = squareUp(gridBox)) {
+    const octx = off.getContext("2d");
+    const imgData = octx.getImageData(0, 0, off.width, off.height).data;
+
+    const cellW = off.width / cols;
+    const cellH = off.height / rows;
+    const detectedGrid = [];
+
+    for (let r = 0; r < rows; r++) {
+      const row = [];
+      for (let c = 0; c < cols; c++) {
+        const x0 = Math.floor((c + 0.3) * cellW);
+        const x1 = Math.floor((c + 0.7) * cellW);
+        const y0 = Math.floor((r + 0.3) * cellH);
+        const y1 = Math.floor((r + 0.7) * cellH);
+
+        let sumLuma = 0;
+        let count = 0;
+        for (let y = y0; y < y1; y++) {
+          for (let x = x0; x < x1; x++) {
+            const idx = (y * off.width + x) * 4;
+            const luma = 0.299 * imgData[idx] + 0.587 * imgData[idx + 1] + 0.114 * imgData[idx + 2];
+            sumLuma += luma;
+            count++;
+          }
+        }
+        const avgLuma = count > 0 ? sumLuma / count : 255;
+        row.push({
+          letter: "",
+          isBlack: avgLuma < threshold,
+          unsure: Math.abs(avgLuma - threshold) < 35, // too close to the cut-off to trust
+          number: null
+        });
+      }
+      detectedGrid.push(row);
+    }
+    return detectedGrid;
+  }
+
+  // The blank grid decides black squares. The solution grid only settles the ones it cannot read clearly
+  function crossCheckGrid(main, answers) {
+    const pairs = main.flatMap((row, r) => row.map((cell, c) => [cell, answers[r][c]]));
+    const clashes = pairs.filter(([m, a]) => !m.unsure && !a.unsure && m.isBlack !== a.isBlack).length;
+    // Very different grids mean a wrong box, size or puzzle, so don't let the solution change anything
+    if (clashes > pairs.length * 0.1) return false;
+    for (const [m, a] of pairs) if (m.unsure && !a.unsure) m.isBlack = a.isBlack;
+    return true;
+  }
+
+  function parseCluesFromText(rawText) {
+    const parsed = {};
+    const lines = rawText
+      .split(/\r?\n/)
+      .map((l) => l.trim())
+      .filter(Boolean);
+
+    let currentNum = null;
+    lines.forEach((line) => {
+      if (/^(across|down)\b[:-]?$/i.test(line)) return;
+
+      const match = line.match(/^(\d{1,3})[.):-\s]+(.+)$/);
+      if (match) {
+        currentNum = parseInt(match[1], 10);
+        parsed[currentNum] = match[2].trim().replace(/^‘(?![^’]*’)/, "").replace(/[\s|\[\]_~=]*\|[\s|.:;'‘’]*$/, "");
+      } else if (currentNum !== null) {
+        parsed[currentNum] += " " + line;
+      }
+    });
+    // Anything after the letter count is a speck or the page edge
+    Object.keys(parsed).forEach((n) => (parsed[n] = parsed[n].replace(/ [.·`] (?=\w)/g, " ").replace(/(\(\d[\d,\- ]*\))[^\w()]*$/, "$1")));
+    return parsed;
+  }
+
+  // British and American word lists, fetched once
+  let spellers = null;
+  function loadSpelling() {
+    if (spellers) return spellers;
+    const cdn = "https://cdn.jsdelivr.net/npm/";
+    const get = async (path) => {
+      const res = await fetch(cdn + path);
+      if (!res.ok) throw new Error(path);
+      return res.text();
+    };
+    const build = async () => {
+      await new Promise((resolve, reject) => {
+        const script = document.createElement("script");
+        script.src = cdn + "typo-js@1.2.4/typo.js";
+        script.onload = resolve; script.onerror = reject;
+        document.head.appendChild(script);
+      });
+      return Promise.all([["en_GB", "dictionary-en-gb@2.4.0"], ["en_US", "dictionary-en@3.2.0"]].map(
+        async ([lang, pack]) => new Typo(lang, await get(pack + "/index.aff"), await get(pack + "/index.dic"))));
+    };
+    spellers = build().catch(() => { spellers = null; return null; });
+    return spellers;
+  }
+  function spelled(dicts, word) {
+    const w = word.replace(/’/g, "'").toLowerCase();
+    const title = w.charAt(0).toUpperCase() + w.slice(1);
+    return dicts.some((d) => d.check(w) || d.check(title) || d.check(word));
+  }
+  const wordsIn = (text) => text.match(/[A-Za-z]+(?:['’][A-Za-z]+)*/g) || [];
+  const misspelt = (dicts, text) => wordsIn(text).filter((w) => w.length > 1 && !spelled(dicts, w));
+
+  // Read one clue column, then look again at any word the dictionary does not know
+  async function readColumn(worker, crop, dicts) {
+    const clean = cleanForText(crop);
+    const { data } = await worker.recognize(clean);
+    let text = data.text;
+    if (!dicts) return text;
+    const zoom = clean.width / crop.width;
+    for (const word of data.words || []) {
+      const [bad] = misspelt(dicts, word.text);
+      if (!bad) continue;
+      const { x0, y0, x1, y1 } = word.bbox, pad = 6;
+      let found = null;
+      // Try the original greyscale photo at two sizes, then the cleaned copy on its own
+      for (const [source, k, scale, psm] of [[crop, zoom, 4, "8"], [crop, zoom, 3, "7"], [clean, 1, 2, "8"]]) {
+        const w = (x1 - x0 + 2 * pad) / k, h = (y1 - y0 + 2 * pad) / k;
+        const cut = document.createElement("canvas");
+        cut.width = Math.round(w * scale) + 40; cut.height = Math.round(h * scale) + 40;
+        const o = cut.getContext("2d");
+        o.fillStyle = "#fff"; o.fillRect(0, 0, cut.width, cut.height);
+        o.drawImage(source, (x0 - pad) / k, (y0 - pad) / k, w, h, 20, 20, w * scale, h * scale);
+        await worker.setParameters({ tessedit_pageseg_mode: psm });
+        const again = (await worker.recognize(cut)).data.text.trim();
+        const got = wordsIn(again);
+        // Accept only a real word of nearly the same length
+        if (got.length === 1 && Math.abs(got[0].length - bad.length) <= 1 && spelled(dicts, got[0])) { found = got[0]; break; }
+      }
+      await worker.setParameters({ tessedit_pageseg_mode: "6" });
+      if (found) text = text.replace(bad, found);
+    }
+    return text;
+  }
+
+  // Every run of two or more white squares, across and down
+  function entries(grid) {
+    const list = [], rows = grid.length, cols = grid[0].length;
+    for (const [dr, dc] of [[0, 1], [1, 0]])
+      for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
+        if (grid[r][c].isBlack || (grid[r - dr]?.[c - dc] && !grid[r - dr][c - dc].isBlack)) continue;
+        const run = [];
+        for (let y = r, x = c; grid[y]?.[x] && !grid[y][x].isBlack; y += dr, x += dc) run.push(grid[y][x]);
+        if (run.length > 1) list.push(run);
+      }
+    return list;
+  }
+
+  // Where an answer is not a word, read its squares again with other settings
+  async function checkAnswers(worker, grid, read, dicts, statusEl) {
+    const all = entries(grid);
+    const valid = (run) => run.every((c) => c.letter) && spelled(dicts, run.map((c) => c.letter).join(""));
+    const crossing = (cell) => all.filter((run) => run.includes(cell));
+    const tried = new Map();
+    for (const run of all) {
+      if (valid(run)) continue;
+      statusEl.textContent = "Checking answer spellings...";
+      for (const cell of run) {
+        const item = read.find((i) => i.cell === cell);
+        if (!item || (cell.letter && !cell.check && crossing(cell).some(valid))) continue;
+        if (!tried.has(cell)) {
+          const options = new Set();
+          for (const [psm, scale, blur] of [["10", 1.5, 0], ["8", 0.7, 0], ["13", 1, 1]]) {
+            const img = document.createElement("canvas");
+            img.width = Math.round(item.image.width * scale); img.height = Math.round(item.image.height * scale);
+            const o = img.getContext("2d");
+            o.filter = blur ? "blur(1px)" : "none";
+            o.drawImage(item.image, 0, 0, img.width, img.height);
+            await worker.setParameters({ tessedit_pageseg_mode: psm, tessedit_char_whitelist: "ABCDEFGHIJKLMNOPQRSTUVWXYZ" });
+            const found = (await worker.recognize(img)).data.text.match(/[A-Z]/);
+            if (found) options.add(found[0]);
+          }
+          // Shapes that are commonly mistaken for one another
+          ["CGOQD", "EFI", "VY", "PR", "IT"].forEach((set) => set.includes(cell.letter || "-") && [...set].forEach((l) => options.add(l)));
+          tried.set(cell, options);
+        }
+        const before = cell.letter, runs = crossing(cell);
+        const score = () => runs.filter(valid).length;
+        const start = score();
+        const better = [...tried.get(cell)].filter((l) => { cell.letter = l; return score() > start && score() === runs.length; });
+        cell.letter = better.length === 1 ? better[0] : before;
+        if (better.length === 1) cell.check = score() < runs.length;
+        if (valid(run)) break;
+      }
+      // A blank square: fill it only if exactly one letter makes the words work
+      for (const cell of run.filter((c) => !c.letter)) {
+        const runs = crossing(cell);
+        const fits = [..."ABCDEFGHIJKLMNOPQRSTUVWXYZ"].filter((l) => { cell.letter = l; return runs.every(valid); });
+        cell.letter = fits.length === 1 ? fits[0] : "";
+        cell.check = true;
+      }
+    }
+    all.filter((run) => !valid(run)).forEach((run) => run.forEach((cell) => {
+      if (!crossing(cell).some(valid) || !cell.letter) cell.check = true;
+    }));
+    // Mark the whole of any answer that is still not a word
+    all.filter((run) => !valid(run)).forEach((run) => run.forEach((cell) => (cell.check = true)));
+  }
+
+  function showPreviews(previews) {
+    for (const [name, id] of [["Across", "acrossRef"], ["Down", "downRef"]]) {
+      if (previews && !previews[name].length) continue;
+      const figure = document.getElementById(id);
+      figure.innerHTML = "";
+      (previews?.[name] || []).forEach((url) => {
+        const img = document.createElement("img");
+        img.src = url;
+        img.alt = `${name} clues from your scan`;
+        figure.appendChild(img);
+      });
+    }
+    document.querySelector(".clues-panel").classList.toggle("with-previews",
+      !!document.querySelector(".clue-ref img"));
+  }
+
+  function showReference(image) {
+    const panel = document.getElementById("answerRef");
+    panel.style.display = image ? "block" : "none";
+    document.querySelector(".workspace").classList.toggle("with-ref", !!image);
+    panel.querySelector("img").src = image || "";
+  }
+
+  async function readAnswers(worker, src, grid, takeBlacks, threshold, statusEl) {
+    const cols = grid[0].length, rows = grid.length;
+    if (takeBlacks) detectGridFromBox(null, cols, rows, threshold, src).forEach((row, r) => row.forEach((c, i) => (grid[r][i].isBlack = c.isBlack)));
+    const exact = src.squared;
+    // Small grids are enlarged first so each letter has enough pixels
+    const zoom = 90 / (src.width / cols);
+    if (zoom > 1.1) {
+      const big = document.createElement("canvas");
+      big.width = Math.round(src.width * zoom); big.height = Math.round(src.height * zoom);
+      const o = big.getContext("2d");
+      o.imageSmoothingQuality = "high";
+      o.drawImage(src, 0, 0, big.width, big.height);
+      src = big;
+    }
+    const map = inkMap(src);
+    // Use the printed lines where they can be found, otherwise divide evenly
+    const rules = (len, other, at, count) => {
+      const found = [];
+      let first = -1, last = -9;
+      for (let i = 0; i <= len; i++) {
+        let n = 0;
+        if (i < len) for (let j = 0; j < other; j++) n += map.ink[at(i, j)];
+        if (n > other * 0.6) { if (first < 0 || i - last > 3) { if (first >= 0) found.push((first + last) / 2); first = i; } last = i; }
+      }
+      if (first >= 0) found.push((first + last) / 2);
+      const step = len / count;
+      // Trust the printed lines only if they are complete and evenly spaced
+      const even = !exact && found.length === count + 1 && found.every((v, i) => Math.abs(v - i * step) < step * 0.25);
+      return even ? found : Array.from({ length: count + 1 }, (_, i) => i * step);
+    };
+    const xs = rules(map.w, map.h, (i, j) => j * map.w + i, cols);
+    const ys = rules(map.h, map.w, (i, j) => i * map.w + j, rows);
+    let mode = "";
+    const read = [];
+    const paperMap = evenInk(src);
+    for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
+      if (grid[r][c].isBlack) continue;
+      statusEl.textContent = `Reading answers: row ${r + 1} of ${rows}...`;
+      const glyph = isolateLetter(src, ...findSquare(paperMap, xs[c], ys[r], xs[c + 1] - xs[c], ys[r + 1] - ys[r]));
+      if (!glyph) continue;
+      let letter = "I", sure = 60;
+      if (!glyph.bar) {
+        // Try single-character mode first, then word mode if unsure
+        let best = { letter: "", sure: -1 };
+        for (const psm of ["10", "8", "13"]) {
+          if (mode !== psm) await worker.setParameters({ tessedit_pageseg_mode: (mode = psm), tessedit_char_whitelist: "ABCDEFGHIJKLMNOPQRSTUVWXYZ" });
+          const { data } = await worker.recognize(glyph.image);
+          const found = (data.text.match(/[A-Z]/) || [""])[0];
+          if (found && data.confidence > best.sure) best = { letter: found, sure: data.confidence };
+          if (best.sure >= 80) break;
+        }
+        ({ letter, sure } = best);
+      }
+      read.push({ cell: grid[r][c], image: glyph.image, shape: glyph.shape, aspect: glyph.aspect, ring: glyph.ring, letter, sure });
+    }
+    // Printed copies of a letter look alike, so group them and take the most confident reading
+    const groups = [];
+    read.forEach((item) => {
+      const like = (g) => {
+        let both = 0, either = 0;
+        g.shape.forEach((v, i) => { both += v & item.shape[i]; either += v | item.shape[i]; });
+        return Math.abs(g.aspect - item.aspect) < 0.15 ? both / either : 0;
+      };
+      let best = null, score = 0.72;
+      groups.forEach((g) => { const v = like(g); if (v > score) { score = v; best = g; } });
+      if (best) best.items.push(item);
+      else groups.push({ shape: item.shape, aspect: item.aspect, items: [item] });
+    });
+    groups.forEach(({ items }) => {
+      const votes = {};
+      items.forEach((i) => { if (i.letter) votes[i.letter] = (votes[i.letter] || 0) + i.sure + 1; });
+      let [letter] = Object.entries(votes).sort((a, b) => b[1] - a[1])[0] || [""];
+      // A lone closed loop that OCR will not name is almost always an O
+      if (!letter && items[0].ring) letter = "O";
+      const agreed = items.filter((i) => i.letter === letter);
+      const sure = Math.max(0, ...agreed.map((i) => i.sure));
+      items.forEach((i) => {
+        let own = letter;
+        if (own === "C" || own === "G") {
+          let bar = 0;
+          for (let y = 10; y <= 14; y++) for (let x = 9; x <= 12; x++) bar += i.shape[y * 16 + x];
+          own = bar >= 4 ? "G" : "C";
+        }
+        i.cell.letter = own;
+        i.cell.check = !letter || (sure < 75 && agreed.length < 3);
+      });
+    });
+    const dicts = await loadSpelling();
+    if (dicts) await checkAnswers(worker, grid, read, dicts, statusEl);
+  }
+
+  // Snap to the actual white square nearest the expected position, so small drifts do not clip letters
+  function findSquare({ ink, w: W0, h: H0 }, x, y, w, h) {
+    const x0 = Math.max(0, Math.round(x - w * 0.45)), x1 = Math.min(W0, Math.round(x + w * 1.45));
+    const y0 = Math.max(0, Math.round(y - h * 0.45)), y1 = Math.min(H0, Math.round(y + h * 1.45));
+    const seen = new Uint8Array((x1 - x0) * (y1 - y0)), width = x1 - x0;
+    let best = [x, y, w, h], most = w * h * 0.25;
+    for (let sy = y0; sy < y1; sy++) for (let sx = x0; sx < x1; sx++) {
+      if (seen[(sy - y0) * width + sx - x0] || ink[sy * W0 + sx]) continue;
+      const stack = [[sx, sy]];
+      seen[(sy - y0) * width + sx - x0] = 1;
+      let l = sx, r = sx, t = sy, b = sy, inside = 0;
+      while (stack.length) {
+        const [px, py] = stack.pop();
+        l = Math.min(l, px); r = Math.max(r, px); t = Math.min(t, py); b = Math.max(b, py);
+        if (px >= x && px < x + w && py >= y && py < y + h) inside++;
+        for (const [nx, ny] of [[px - 1, py], [px + 1, py], [px, py - 1], [px, py + 1]]) {
+          const k = (ny - y0) * width + nx - x0;
+          if (nx >= x0 && ny >= y0 && nx < x1 && ny < y1 && !seen[k] && !ink[ny * W0 + nx]) { seen[k] = 1; stack.push([nx, ny]); }
+        }
+      }
+      const bw = r - l + 1, bh = b - t + 1;
+      if (inside > most && bw > w * 0.6 && bw < w * 1.25 && bh > h * 0.6 && bh < h * 1.25) {
+        most = inside;
+        best = [l, t, bw, bh];
+      }
+    }
+    return best;
+  }
+
+  // Cut one square down to just its letter: no borders, clue number or circle
+  function isolateLetter(src, x, y, w, h) {
+    const W0 = 120, H0 = Math.round((120 * h) / w);
+    const cell = document.createElement("canvas");
+    cell.width = W0; cell.height = H0;
+    const o = cell.getContext("2d");
+    o.fillStyle = "#fff"; o.fillRect(0, 0, W0, H0);
+    o.drawImage(src, x + w * 0.05, y + h * 0.05, w * 0.9, h * 0.9, 0, 0, W0, H0);
+    const d = o.getImageData(0, 0, W0, H0).data;
+    const gray = Array.from({ length: W0 * H0 }, (_, i) => d[4 * i] * 0.3 + d[4 * i + 1] * 0.59 + d[4 * i + 2] * 0.11);
+    let lo = 255, hi = 0;
+    for (const v of gray) { lo = Math.min(lo, v); hi = Math.max(hi, v); }
+    if (hi - lo < 60) return null;
+    const ink = gray.map((v) => (v < lo + (hi - lo) * 0.6 ? 1 : 0));
+    const seen = new Uint8Array(ink.length), keep = [];
+    for (let i = 0; i < ink.length; i++) {
+      if (!ink[i] || seen[i]) continue;
+      const stack = [i], pts = [];
+      let l = W0, r = 0, t = H0, b = 0;
+      seen[i] = 1;
+      while (stack.length) {
+        const k = stack.pop(), px = k % W0, py = (k - px) / W0;
+        pts.push(k);
+        l = Math.min(l, px); r = Math.max(r, px); t = Math.min(t, py); b = Math.max(b, py);
+        for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+          const nx = px + dx, ny = py + dy, n = ny * W0 + nx;
+          if (nx >= 0 && ny >= 0 && nx < W0 && ny < H0 && ink[n] && !seen[n]) { seen[n] = 1; stack.push(n); }
+        }
+      }
+      const bw = r - l + 1, bh = b - t + 1;
+      const line = (bw > W0 * 0.85 && bh < H0 * 0.12) || (bh > H0 * 0.85 && bw < W0 * 0.12);
+      const circle = bw > W0 * 0.8 && bh > H0 * 0.8 && pts.length < bw * bh * 0.3;
+      const number = bh < H0 * 0.32 && t + bh / 2 < H0 * 0.4;
+      // Slivers of grid line reach the edge of the square; a centred letter does not
+      const sliver = (l === 0 || t === 0 || r === W0 - 1 || b === H0 - 1) && pts.length < bw * bh * 0.3;
+      const edge = (r < W0 * 0.12 || l > W0 * 0.88 || b < H0 * 0.12 || t > H0 * 0.88);
+      if (!line && !circle && !number && !sliver && !edge && pts.length > 20) keep.push({ pts, l, r, t, b });
+    }
+    if (!keep.length) return null;
+    const l = Math.min(...keep.map((k) => k.l)), r = Math.max(...keep.map((k) => k.r));
+    const t = Math.min(...keep.map((k) => k.t)), b = Math.max(...keep.map((k) => k.b));
+    const bw = r - l + 1, bh = b - t + 1;
+    if (bh < H0 * 0.3) return null;
+    o.fillStyle = "#fff"; o.fillRect(0, 0, W0, H0);
+    o.fillStyle = "#000";
+    keep.forEach((k) => k.pts.forEach((i) => o.fillRect(i % W0, Math.floor(i / W0), 1, 1)));
+    const image = document.createElement("canvas");
+    const scale = 48 / bh;
+    image.width = Math.round(bw * scale) + 60; image.height = 108;
+    const g = image.getContext("2d");
+    g.fillStyle = "#fff"; g.fillRect(0, 0, image.width, image.height);
+    g.drawImage(cell, l, t, bw, bh, 30, 30, bw * scale, 48);
+    const small = document.createElement("canvas");
+    small.width = 16; small.height = 22;
+    const q = small.getContext("2d");
+    q.fillStyle = "#fff"; q.fillRect(0, 0, 16, 22);
+    q.drawImage(cell, l, t, bw, bh, 0, 0, 16, 22);
+    const px = q.getImageData(0, 0, 16, 22).data;
+    const shape = Array.from({ length: 16 * 22 }, (_, i) => (px[4 * i] < 150 ? 1 : 0));
+    const at = (x, y) => shape[y * 16 + x];
+    const ring = bw / bh > 0.7 && !at(7, 11) && !at(8, 10) && !at(8, 11) && at(0, 11) + at(1, 11) > 0 &&
+      at(15, 11) + at(14, 11) > 0 && at(8, 0) + at(8, 1) > 0 && at(8, 21) + at(8, 20) > 0;
+    return { image, bar: bw / bh < 0.28, shape, aspect: bw / bh, ring };
+  }
+
+  const clueBoxCount = () => ["across", "down"].map((t) => regions.filter((r) => r.type === t).length).join();
+
+  async function processScan() {
+    if (!loadedImage) return;
+    const statusEl = document.getElementById("scanStatus");
+    const runBtn = document.getElementById("runScanBtn");
+
+    const gridBox = regions.find((r) => r.type === "grid");
+    const acrossBoxes = regions.filter((r) => r.type === "across");
+    const downBoxes = regions.filter((r) => r.type === "down");
+
+    const answerBox = regions.find((r) => r.type === "answers");
+
+    if (!gridBox && !answerBox && acrossBoxes.length === 0 && downBoxes.length === 0) {
+      statusEl.textContent = "Please draw at least one Grid, Across, or Down box first.";
+      return;
+    }
+
+    let dims = [readDim("scanW"), readDim("scanH")];
+    if (sizeTyped && !dims.every(Boolean)) {
+      statusEl.textContent = "Columns and rows must each be from 3 to 40.";
+      return;
+    }
+    const threshold = parseInt(document.getElementById("darkThreshold").value, 10) || 110;
+
+    const run = { boxes: clueBoxCount(), dead: false, worker: null };
+    const stopped = new Promise((resolve) => (run.stop = () => {
+      run.dead = true;
+      activeRun = null;
+      run.worker?.terminate();
+      runBtn.disabled = false;
+      statusEl.textContent = "Analysis stopped because the Across or Down boxes changed. Click Analyze Defined Regions to start again.";
+      resolve();
+    }));
+    // A stopped run ends at its next step and can no longer write to the screen
+    const check = () => { if (run.dead) throw new Error("stopped"); };
+    const pause = () => new Promise((resolve) => setTimeout(resolve, 30)).then(check);
+    const status = { set textContent(text) { check(); statusEl.textContent = text; } };
+
+    activeRun = run;
+    runBtn.disabled = true;
+    stagedPuzzle = null;
+    document.getElementById("applyImportBtn").disabled = true;
+
+    const work = async () => {
+      // First step: straighten every box
+      const fixed = new Map();
+      for (const box of [gridBox, answerBox, ...acrossBoxes, ...downBoxes].filter(Boolean)) {
+        status.textContent = "Correcting distortion...";
+        await pause();
+        if (box === gridBox || box === answerBox) fixed.set(box, squareUp(box));
+        else {
+          // A little headroom, so straightening a slope or curve does not push lines off the edge
+          const extra = Math.round(Math.min(box.h * 0.035, box.w * 0.035));
+          fixed.set(box, unbowText(deskew(cropRegionToCanvas({ ...box, y: box.y - extra, h: box.h + 2 * extra }))));
+        }
+      }
+      // Count the squares again on the straightened grid, unless the size was typed in
+      if (gridBox && !sizeTyped) guessSize(gridBox, fixed.get(gridBox));
+      dims = [readDim("scanW"), readDim("scanH")];
+      const [cols, rows] = dims;
+      if (!cols || !rows) { status.textContent = "Columns and rows must each be from 3 to 40."; return; }
+
+      const newGrid = gridBox ? detectGridFromBox(gridBox, cols, rows, threshold, fixed.get(gridBox)) : blankGrid(cols, rows);
+      let mismatch = false;
+      if (gridBox && answerBox) mismatch = !crossCheckGrid(newGrid, detectGridFromBox(answerBox, cols, rows, threshold, fixed.get(answerBox)));
+
+      let unsure = { across: [], down: [] };
+      const previews = { Across: [], Down: [] };
+      let newAcross = {};
+      let newDown = {};
+
+      if (answerBox || acrossBoxes.length > 0 || downBoxes.length > 0) {
+        status.textContent = "Loading Tesseract.js OCR engine...";
+        const TesseractLib = await loadTesseractLibrary();
+        check();
+
+        status.textContent = "Initializing OCR worker...";
+        const worker = await TesseractLib.createWorker("eng");
+        if (run.dead) return worker.terminate();
+        run.worker = worker;
+
+        // Several boxes of one kind are columns of one list: join their text, then parse once
+        const dicts = await loadSpelling();
+        check();
+        if (!dicts) alert("The spelling lists could not be downloaded, so spellings were not checked.");
+        // Capitalised words inside a clue are usually names, so they are left alone
+        const doubtful = (list) => !dicts ? [] : Object.keys(list).filter((n) =>
+          misspelt(dicts, list[n]).some((w) => !/^[A-Z]/.test(w) || list[n].startsWith(w)));
+        const readList = async (boxes, label) => {
+          previews[label] = [];
+          const inOrder = [...boxes].sort((a, b) => {
+            const page = pages.indexOf(a.img) - pages.indexOf(b.img);
+            const stacked = Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x) > Math.min(a.w, b.w) / 2;
+            return page || (stacked ? a.y - b.y : a.x - b.x);
+          });
+          let all = "";
+          for (let i = 0; i < inOrder.length; i++) {
+            status.textContent = `Reading ${label} region ${i + 1} of ${inOrder.length}...`;
+            const crop = fixed.get(inOrder[i]);
+            previews[label].push(crop.toDataURL("image/jpeg", 0.85));
+            all += (await readColumn(worker, crop, dicts)) + "\n";
+          }
+          return parseCluesFromText(all);
+        };
+        newAcross = await readList(acrossBoxes, "Across");
+        newDown = await readList(downBoxes, "Down");
+        unsure = { across: doubtful(newAcross), down: doubtful(newDown) };
+
+        if (answerBox) await readAnswers(worker, fixed.get(answerBox), newGrid, !gridBox, threshold, status);
+        check();
+
+        await worker.terminate();
+      }
+
+      stagedPuzzle = {
+        fromScan: true, hasGrid: !!gridBox, unsure, previews, reference: answerBox ? fixed.get(answerBox).toDataURL() : null,
+        title: document.getElementById("puzzleTitle").value || "Scanned Crossword",
+        grid: newGrid,
+        clues: { across: newAcross, down: newDown }
+      };
+
+      const aCount = Object.keys(newAcross).length;
+      const dCount = Object.keys(newDown).length;
+      statusEl.innerHTML = `<strong>Scan complete!</strong> Detected ${cols}×${rows} grid, <strong>${aCount} Across</strong> clues, and <strong>${dCount} Down</strong> clues. Click <strong>Apply to Grid</strong> below.` +
+        (mismatch ? " <strong>The answer grid's black squares differ too much from the blank grid, so they were not used. Check both boxes, the size and that it is the same puzzle.</strong>" : "");
+      document.getElementById("applyImportBtn").disabled = false;
+    };
+
+    try {
+      await Promise.race([work(), stopped]);
+    } catch (err) {
+      if (!run.dead) {
+        run.worker?.terminate();
+        statusEl.innerHTML = `<strong>OCR Error:</strong> ${err.message}`;
+      }
+    } finally {
+      if (activeRun === run) { activeRun = null; runBtn.disabled = false; }
+    }
+  }
+
+  // A scan only fills in what it read, and never replaces anything typed by hand
+  function mergeScan(scan) {
+    if (!scan.hasGrid && !scan.grid.flat().some((c) => c.letter)) scan.grid = gridData;
+    const lost = gridData.some((row, r) => row.some((c, i) => c.edited && !scan.grid[r]?.[i]));
+    if (lost) {
+      alert("The scanned grid is too small to hold the squares you edited. Check the Columns and Rows values.");
+      return false;
+    }
+    scan.grid = scan.grid.map((row, r) => row.map((cell, c) => {
+      const old = gridData[r]?.[c];
+      if (!old) return cell;
+      if (old.edited) return { ...old };
+      return { ...cell, letter: cell.isBlack ? "" : cell.letter || old.letter, circle: cell.circle || old.circle };
+    }));
+    for (const d of ["across", "down"]) {
+      const read = Object.fromEntries(Object.entries(scan.clues?.[d] || {}).filter(([, v]) => v));
+      const merged = { ...cluesData[d], ...read };
+      editedClues[d].forEach((n) => (merged[n] = cluesData[d][n]));
+      scan.clues[d] = merged;
+      Object.keys(read).forEach((n) => checkClues[d].delete(+n));
+      (scan.unsure?.[d] || []).forEach((n) => checkClues[d].add(+n));
+    }
+    return true;
+  }
+
+  function applyImportedData() {
+    if (!stagedPuzzle) return;
+
+    if (stagedPuzzle.fromScan && !mergeScan(stagedPuzzle)) return;
+    if (stagedPuzzle.reference) showReference(stagedPuzzle.reference);
+    else if (!stagedPuzzle.fromScan) showReference(null);
+    if (stagedPuzzle.fromScan) showPreviews(stagedPuzzle.previews);
+    else showPreviews(null);
+    if (!stagedPuzzle.fromScan) {
+      const opened = stagedPuzzle;
+      resetScan();
+      stagedPuzzle = opened;
+      checkClues = { across: new Set(), down: new Set() };
+      editedClues = { across: new Set(), down: new Set() };
+      document.getElementById("puzzleAuthor").value = stagedPuzzle.author || "";
+    }
+    H = stagedPuzzle.grid.length;
+    W = stagedPuzzle.grid[0].length;
+    document.getElementById("gridW").value = W;
+    document.getElementById("gridH").value = H;
+    if (stagedPuzzle.title) {
+      document.getElementById("puzzleTitle").value = stagedPuzzle.title;
+    }
+
+    gridData = stagedPuzzle.grid;
+    cur = null;
+    cluesData = stagedPuzzle.clues || { across: {}, down: {} };
+
+    if (stagedPuzzle.style && stagedPuzzle.style.backgroundImage !== undefined) {
+      const bg = stagedPuzzle.style.backgroundImage;
+      setBackgroundImage(bg);
+    }
+
+    renderAll();
+    closeImportModal();
+  }
+
+  initGrid(10);
+</script>
+
+</body>
+</html>
